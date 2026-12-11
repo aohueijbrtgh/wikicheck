@@ -24,6 +24,14 @@ test('a claim stated in the source is Supported', () => {
   assert.equal(M.verdict(m, 'html').cls, 'good');
 });
 
+test('the Supported note lists figures, not words like "first"', () => {
+  const m = M.match('Curie was the first woman to win the Nobel Prize in Physics, in 1903.', M.prepare(SRC));
+  const v = M.verdict(m, 'html');
+  assert.equal(v.cls, 'good');
+  assert.match(v.note, /1903/);
+  assert.doesNotMatch(v.note, /<b>first<\/b>/);
+});
+
 test('an unrelated claim is Not confirmed (grey), not called false', () => {
   const m = M.match('The Eiffel Tower was finished in 1889 for the World Fair held in Paris.', M.prepare(SRC.repeat(2)));
   const v = M.verdict(m, 'html');

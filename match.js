@@ -343,7 +343,8 @@ globalThis.WikiCheckMatch = (() => {
     const figs = m.missingFigures || [];
     const figNote = figs.length ? ` The source never mentions ${nums(figs)}, so check that figure.` : '';
     const t = m.ai ? TA : T;
-    if (m.score >= t.good && !figs.length) return { cls: 'good', label: 'Supported', note: (m.ai ? 'The source says the same thing, in meaning if not in the same words' : 'A passage in the source covers this sentence\'s key terms') + (m.numsInPassage.length ? ', including ' + nums(m.numsInPassage) : '') + '.' };
+    const figsIn = (m.numsInPassage || []).filter((x) => /\d/.test(x.raw)); // figures only, not words like "first"
+    if (m.score >= t.good && !figs.length) return { cls: 'good', label: 'Supported', note: (m.ai ? 'The source says the same thing, in meaning if not in the same words' : 'A passage in the source covers this sentence\'s key terms') + (figsIn.length ? ', including ' + nums(figsIn) : '') + '.' };
     if (m.prose != null && m.prose < T.minProse && !abstractOnly && m.score < t.good) return { cls: 'unk', label: 'Little article text', note: 'Only a little article text could be read from this page (it may load its text with JavaScript or sit behind a cookie or sign-in wall), so WikiCheck can\'t judge it.' };
     if (m.score >= t.good) return { cls: 'mid', label: 'Matches, except a figure', note: 'A passage covers this sentence\'s key terms.' + figNote };
     if (m.prose != null && m.prose < T.minProse && !abstractOnly) return { cls: 'unk', label: 'Little article text', note: 'Only a little article text could be read from this page (it may load its text with JavaScript or sit behind a cookie or sign-in wall), so a miss here means little.' };
