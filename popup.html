@@ -11,11 +11,12 @@
   h2 { font-size: 13px; margin: 12px 0 2px; }
   p { margin: 2px 0 6px; font-size: 12px; color: #3a3d42; }
   .row + .row { border-top: none; margin-top: 6px; padding-top: 0; }
+  .row.saved { justify-content: space-between; border-top: 1px solid #dadde3; padding-top: 10px; margin-top: 10px; } .small { font-size: 12px; }
   .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid #dadde3; }
   select, button { font: inherit; }
   @media (prefers-color-scheme: dark) {
     body { background: #1f2023; color: #eaecf0; } .score { background: #2a2c30; } p { color: #c8ccd1; } .muted { color: #a2a9b1; }
-    .good { color: #3ec4a0; } .mid { color: #e8a33a; } .bad { color: #ff8173; } .row { border-color: #3a3d42; }
+    .good { color: #3ec4a0; } .mid { color: #e8a33a; } .bad { color: #ff8173; } .row, .row.saved { border-color: #3a3d42; }
   }
   .foot { margin-top: 12px; font-size: 12px; } .foot a { color: #36c; text-decoration: none; } .foot a:hover { text-decoration: underline; }
   @media (prefers-color-scheme: dark) { .foot a { color: #88a3e8; } }
@@ -41,6 +42,10 @@
   </div>
   <div class="row research-only">
     <label><input type="checkbox" id="flagged"> Mark claims tagged [citation needed], [dubious] and similar</label>
+  </div>
+  <div class="row saved">
+    <span class="muted small">Source checks are saved on this computer for 30 days.</span>
+    <button id="clear" type="button">Forget saved checks</button>
   </div>
   <div class="foot"><a href="help.html" target="_blank">How the scores and colors work</a></div>
   <script type="module" src="popup.js"></script>

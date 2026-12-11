@@ -1,6 +1,7 @@
 // Unit tests for the text matcher (match.js). Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+await import('../util.js');
 await import('../match.js');
 const M = globalThis.WikiCheckMatch;
 

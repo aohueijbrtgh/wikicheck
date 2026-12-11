@@ -1,6 +1,7 @@
 // Unit tests for the sentence-level judge (claimcheck.js). Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+await import('../util.js');
 await import('../match.js');
 await import('../claimcheck.js');
 const M = globalThis.WikiCheckMatch;

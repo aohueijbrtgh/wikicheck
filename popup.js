@@ -21,6 +21,12 @@ days.onchange = () => chrome.storage.sync.set({ recentDays: Number(days.value) }
 hl.onchange = () => chrome.storage.sync.set({ highlights: hl.checked });
 flagged.onchange = () => chrome.storage.sync.set({ flagged: flagged.checked });
 
+const clearBtn = document.getElementById('clear');
+clearBtn.onclick = () => {
+  clearBtn.disabled = true;
+  chrome.runtime.sendMessage({ type: 'clearSaved' }, (r) => { clearBtn.textContent = r && r.ok ? 'Forgotten' : 'Could not clear'; });
+};
+
 const tone = (s) => (s >= 75 ? 'good' : s >= 50 ? 'mid' : 'bad');
 const cur = document.getElementById('current');
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

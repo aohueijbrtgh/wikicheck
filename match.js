@@ -2,6 +2,7 @@
 // Free and local: no AI. It finds the passage in a source that best covers a sentence's key terms,
 // with numbers, dates, word forms, common synonyms and topic words handled explicitly.
 globalThis.WikiCheckMatch = (() => {
+  const { esc } = globalThis.WikiCheckUtil;
   // ---------- Porter stemmer (Martin Porter, 1980) ----------
   const step2list = { ational: 'ate', tional: 'tion', enci: 'ence', anci: 'ance', izer: 'ize', bli: 'ble', alli: 'al', entli: 'ent', eli: 'e', ousli: 'ous',
     ization: 'ize', ation: 'ate', ator: 'ate', alism: 'al', iveness: 'ive', fulness: 'ful', ousness: 'ous', aliti: 'al', iviti: 'ive', biliti: 'ble', logi: 'log' };
@@ -352,7 +353,6 @@ globalThis.WikiCheckMatch = (() => {
     if (abstractOnly) return { cls: 'unk', label: 'Not in the abstract', note: 'Only the abstract could be read, and it doesn\'t cover this sentence. The full paper may.' };
     return { cls: 'bad', label: 'Not confirmed', note: (m.ai ? 'WikiCheck couldn\'t find this in the readable text of the source. That doesn\'t mean it\'s wrong: paraphrases are sometimes missed, so open the source and check.' : 'The sentence\'s key terms don\'t appear together anywhere in the source. Often the source just words it differently, so open it and check.') + figNote };
   }
-  const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- the claim behind a citation ----------
   const SKIP = 'sup.reference, .wc-vb, sup.noprint, .Inline-Template, style, script, .mw-editsection, .reference-text, .mw-cite-backlink, .noprint';

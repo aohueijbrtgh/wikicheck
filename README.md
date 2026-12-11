@@ -51,6 +51,10 @@ Each citation then gets a mark:
 
 Click a mark to see the passage WikiCheck found, the best source for each part of the sentence, and a link to the source.
 
+After **Check all**, the badge at the top shows a summary such as **✓ 68% supported**: the share of citations with a readable source that back their sentence. Hover it for the full split.
+
+**Saved checks:** the marks, the summary and the downloaded source text are saved on your computer, so when you reopen an article they come straight back, and a new check doesn't download the same sources again. Downloaded sources are kept for 30 days. To clear them, click the WikiCheck icon and choose **Forget saved checks**. A new version of WikiCheck starts with fresh marks, but it still reuses the saved sources.
+
 **How much to trust it:** a ✓ was right in about 9 out of 10 hand-checked cases. Treat ✓ as "very likely fine" and grey ✗ as "worth a look", not as proof either way.
 
 **The first time** you check a source, Chrome asks you to let WikiCheck read data on all sites. Cited pages can be on any website, so it needs this permission to download them. The first check also downloads the AI model once (about 23 MB), so it takes a little longer.
@@ -69,7 +73,7 @@ The **🗺 Map** button in the panel opens a side panel that shows the articles 
 ## Privacy
 
 - Article data comes from Wikipedia's and Wikimedia's public APIs.
-- Sources are downloaded only when you ask for a check. No cookies are sent, so you're never signed in on those sites. The cited site does see a visit from your IP address, as it would if you opened the link yourself.
+- Sources are downloaded only when you ask for a check. Their text is saved only on your computer, for 30 days, and **Forget saved checks** in the toolbar popup deletes it. No cookies are sent, so you're never signed in on those sites. The cited site does see a visit from your IP address, as it would if you opened the link yourself.
 - The AI model is downloaded once from Hugging Face and runs on your computer. Article and source text never leave your browser.
 
 ## For developers
@@ -77,11 +81,11 @@ The **🗺 Map** button in the panel opens a side panel that shows the articles 
 ### Files
 
 - `background.js`, `scoring.js`: data fetching and the scores (service worker)
+- `util.js`: small helpers shared by the other scripts
 - `content.js`, `highlight.js`, `panel-style.js`, `domsignals.js`, `research.js`, `sources.js`: the badge, panel and highlights on the page
 - `match.js`, `claimcheck.js`, `verify.js`, `extract.js`, `semantic.js`, `offscreen.js`: source checking
 - `popup.html`, `help.html`, `map.html`, `grant.html`: the settings popup, help page, link map and permission page
 - `lib/`: transformers.js with ONNX Runtime, and pdf.js (both Apache-2.0)
-- `dev/`: measurement and evaluation tools (not part of the build)
 - `tests/`: automatic tests
 - `devreload.js`: a development hook that reloads the extension. `./build.sh --release` leaves it out, so use that build for the Chrome Web Store.
 
@@ -100,4 +104,4 @@ GitHub runs these on every push (`.github/workflows/ci.yml`) and builds the zip 
 - `./build.sh` writes `dist/wikicheck-extension.zip` for testing. It keeps `devreload.js`, a hook that reloads the extension after new files are unzipped.
 - `./build.sh --release` writes the Chrome Web Store version, with the reload hook and its handler in `background.js` removed.
 
-Both leave out `dev/`, `tests/`, the build and test setup files, and any `.pem` or `.crx` key files. Never commit a `.pem` key file.
+Both leave out `tests/`, the build and test setup files, and any `.pem` or `.crx` key files. Never commit a `.pem` key file.

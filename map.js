@@ -7,7 +7,7 @@ const vp = $('vp');
 const tip = $('tip');
 const msg = $('msg');
 const NS = 'http://www.w3.org/2000/svg';
-const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const { esc } = globalThis.WikiCheckUtil;
 
 let current = { tabId: null, host: null, title: null };
 let graph = null; // { nodes, edges }

@@ -19,7 +19,8 @@ test('every file named in the manifest exists', () => {
   assert.deepEqual(missing, []);
 });
 
-test('claimcheck.js loads after match.js and before verify.js', () => {
+test('util.js loads first, and claimcheck.js after match.js and before verify.js', () => {
   const js = man.content_scripts.flatMap((c) => c.js || []);
+  assert.equal(man.content_scripts[1].js[0], 'util.js');
   assert.ok(js.indexOf('match.js') < js.indexOf('claimcheck.js') && js.indexOf('claimcheck.js') < js.indexOf('verify.js'));
 });

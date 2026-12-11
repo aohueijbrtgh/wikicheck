@@ -15,15 +15,12 @@
   if (!m) return;
   const title = decodeURIComponent(m[1]).replace(/_/g, ' ');
   const oldid = params.get('oldid');
-  const isDark = () => {
-    const h = document.documentElement.classList;
-    return h.contains('skin-theme-clientpref-night') ||
-      (h.contains('skin-theme-clientpref-os') && matchMedia('(prefers-color-scheme: dark)').matches);
-  };
+  const { esc, ago, isDark } = globalThis.WikiCheckUtil;
 
   let lastResult = null;
   let lastError = null;
   const DEFAULTS = { mode: 'quick', position: 'title', recentDays: 7, highlights: true, flagged: true, sourceTypes: true, ageChips: true };
+  let settings = { ...DEFAULTS };
   const VERSION = chrome.runtime.getManifest().version;
   // Quick check: scores, suspected vandalism, recent edits and unreliable sources.
   // Research: adds editor tags, source types, source age, disputes and talk page debates.
@@ -35,7 +32,7 @@
     }
     return null;
   })();
-  let settings = { ...DEFAULTS };
+  let lastCheck = null;
   let hlCounts = { sus: 0, recent: 0, flag: 0, src: 0 };
   let domCache = null;
   let srcResult = null;
@@ -50,7 +47,7 @@
     hlCounts = WikiCheckHL.apply(contentRoot(), lastResult, { enabled: settings.highlights, flagged: settings.flagged && !quick(), recent: true });
     hlCounts.src = WikiCheckSources.mark(contentRoot(), settings.highlights ? srcResult : null, WikiCheckHL.registerMeta, { sentences: true });
     applyResearch();
-    if (!panel.hidden) renderPanel();
+    refreshPanel();
   }
 
   // Re-read after highlights are drawn, since wrapping text in highlight marks moves text nodes.
@@ -66,7 +63,7 @@
     chrome.runtime.sendMessage({ type: 'talk', payload: { host: location.hostname, title } }, (res) => {
       talk = chrome.runtime.lastError || !res || !res.ok ? { error: true } : res.talk;
       renderBadge();
-      if (!panel.hidden) renderPanel();
+      refreshPanel();
     });
   }
 
@@ -153,12 +150,14 @@
       <span class="alert" hidden></span>
       <span class="srcchip" hidden></span>
       <span class="srcchip dispchip" hidden></span>
+      <span class="sumchip" hidden></span>
     </button>
     <button class="mapbtn modebtn" title="Switch between Quick check and Research"></button>
     <button class="mapbtn" title="Open the link map in Chrome's side panel">🗺 Map</button>
     <div class="panel" hidden></div>`;
   const badge = shadow.querySelector('.badge');
   const panel = shadow.querySelector('.panel');
+  function refreshPanel() { if (!panel.hidden) renderPanel(); }
 
   function place() {
     host.classList.toggle('dark', isDark());
@@ -200,13 +199,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') panel.hidden = true; });
 
   const tone = (s) => (s >= 75 ? 'good' : s >= 50 ? 'mid' : 'bad');
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ago = (ts) => {
-    const s = (Date.now() - Date.parse(ts)) / 1000;
-    if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
-    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-    return `${Math.round(s / 86400)} d ago`;
-  };
 
   function renderBadge() {
     badge.classList.remove('loading');
@@ -242,6 +234,23 @@
     if (factTalk) bits.push(`💬 ${factTalk} talk debate${factTalk === 1 ? '' : 's'}`);
     dc.hidden = !bits.length;
     dc.textContent = bits.join(' · ');
+    renderSummaryChip();
+  }
+
+  // After "Check all": the share of readable citations whose source supports the sentence.
+  function renderSummaryChip() {
+    const el = badge.querySelector('.sumchip');
+    const c = lastCheck;
+    if (!c || c.needPermission || (!c.finished && !c.done)) { el.hidden = true; return; }
+    el.hidden = false;
+    if (!c.finished) { el.className = 'sumchip run'; el.textContent = `Checking ${c.done}/${c.total}…`; el.title = 'Checking citations against their sources'; return; }
+    const judged = (c.good || 0) + (c.mid || 0) + (c.bad || 0);
+    const pct = (n) => Math.round((100 * n) / judged);
+    if (!judged) { el.className = 'sumchip'; el.textContent = '? sources unreadable'; el.title = `None of the ${c.unk || 0} checked citations could be read.`; return; }
+    el.className = `sumchip ${tone(pct(c.good))}`;
+    el.textContent = `✓ ${pct(c.good)}% supported`;
+    el.title = `Of ${judged} citations whose source could be read: ${pct(c.good)}% supported, ${pct(c.mid || 0)}% partly, ${pct(c.bad || 0)}% not confirmed.` +
+      (c.unk ? ` ${c.unk} more couldn't be read and aren't counted.` : '') + (c.savedAt ? ` Saved check from ${ago(c.savedAt)}.` : '');
   }
 
   function rows(list) {
@@ -323,6 +332,8 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
       lastCheck = { done: 0, total: WikiCheckVerify.total() };
       WikiCheckVerify.checkAll((c) => {
         lastCheck = c;
+        renderSummaryChip();
+        if (c.finished) saveChecks(true);
         const st = panel.querySelector('.ca-status');
         if (st) st.textContent = checkStatus();
         const b = panel.querySelector('.ca-btn');
@@ -343,11 +354,11 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
   }
 
   // ---------- check all citations ----------
-  let lastCheck = null;
   function checkStatus() {
     const c = lastCheck;
     if (!c) { const n = WikiCheckVerify.total(); return `${n} citations${n > WikiCheckVerify.LIMIT ? ` (the first ${WikiCheckVerify.LIMIT} are checked)` : ''}. Downloads each cited source once; can take a minute.`; }
     if (c.needPermission) return 'Allow source checks in the tab that just opened, then try again.';
+    if (c.savedAt) return `Saved check from ${ago(c.savedAt)}: ✓ ${c.good || 0} supported · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not confirmed · ? ${c.unk || 0} can't be read. Check again to update it (saved sources aren't downloaded again).`;
     const parts = `✓ ${c.good || 0} supported · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not confirmed · ? ${c.unk || 0} can't be read`;
     const why = Object.entries(c.why || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ');
     const tail = c.finished && why ? `. Can't read (not counted as wrong): ${why}.` : '';
@@ -468,6 +479,40 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
     });
   }
 
+  // ---------- saved checks ----------
+  // Marks and the "Check all" summary are kept per article in chrome.storage.local (on this computer only),
+  // so they come back when the article is reopened. Results from another WikiCheck version are ignored.
+  const checksKey = `checks|${location.hostname}|${title}`;
+  let saveTimer = null;
+  function saveChecks(now) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      const marks = WikiCheckVerify.marks();
+      if (!Object.keys(marks).length) return;
+      const counts = lastCheck && lastCheck.finished && !lastCheck.needPermission ? (({ savedAt, ...c }) => c)(lastCheck) : (await chrome.storage.local.get(checksKey))[checksKey]?.counts || null;
+      await chrome.storage.local.set({ [checksKey]: { ver: VERSION, t: Date.now(), counts, marks } });
+      if (now) pruneChecks();
+    }, now ? 0 : 1500);
+  }
+  // Keeps the 200 most recently checked articles.
+  async function pruneChecks() {
+    const all = await chrome.storage.local.get(null);
+    const old = Object.entries(all).filter(([k]) => k.startsWith('checks|')).sort((a, b) => b[1].t - a[1].t).slice(200).map(([k]) => k);
+    if (old.length) chrome.storage.local.remove(old);
+  }
+  let restored = false;
+  function restoreChecks() {
+    if (restored) return;
+    restored = true;
+    chrome.storage.local.get(checksKey, (o) => {
+      const saved = o[checksKey];
+      if (!saved || saved.ver !== VERSION) return;
+      WikiCheckVerify.restore(saved.marks || {});
+      if (saved.counts && !lastCheck) { lastCheck = { ...saved.counts, finished: true, savedAt: new Date(saved.t).toISOString() }; renderSummaryChip(); refreshPanel(); }
+    });
+  }
+  WikiCheckVerify.onMarks = () => saveChecks(false);
+
   async function run(force = false) {
     lastError = null;
     badge.classList.add('loading');
@@ -489,6 +534,7 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
       if (lastError === 'Not an article') { host.remove(); return; }
       renderBadge();
       if (lastResult) applyHighlights();
+      restoreChecks();
       if (!panel.hidden) renderPanel();
     });
   }

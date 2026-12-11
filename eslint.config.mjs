@@ -1,1 +1,21 @@
-export default [{ ignores: ["lib/**", "dev/**", "dist/**", "node_modules/**", "tests/**"] }, { files: ["**/*.js"], languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { chrome: "readonly", self:"readonly", globalThis:"readonly", document:"readonly", window:"readonly", location:"readonly", fetch:"readonly", URL:"readonly", URLSearchParams:"readonly", AbortSignal:"readonly", Date:"readonly", setTimeout:"readonly", clearTimeout:"readonly", console:"readonly", performance:"readonly", history:"readonly", DOMParser:"readonly", TextDecoder:"readonly", Highlight:"readonly", CSS:"readonly", matchMedia:"readonly", getComputedStyle:"readonly", Node:"readonly", NodeFilter:"readonly", requestAnimationFrame:"readonly", cancelAnimationFrame:"readonly", navigator:"readonly", Event:"readonly", MutationObserver:"readonly", IntersectionObserver:"readonly", WikiCheckHL:"readonly", WikiCheckSources:"readonly", WikiCheckResearch:"readonly", WikiCheckVerify:"readonly", WikiCheckMatch:"readonly", WikiCheckClaim:"readonly", WikiCheckScoring:"readonly", WikiCheckPanelStyle:"readonly", computeScores:"readonly", Blob:"readonly", Response:"readonly", alert:"readonly", HTMLElement:"readonly", Element:"readonly", ResizeObserver:"readonly", innerWidth:"readonly", innerHeight:"readonly", scrollX:"readonly", scrollY:"readonly", Image:"readonly", importScripts:"readonly", structuredClone:"readonly", queueMicrotask:"readonly", Promise:"readonly", Map:"readonly", Set:"readonly", setInterval:"readonly", clearInterval:"readonly", encodeURIComponent:"readonly", decodeURIComponent:"readonly", Intl:"readonly", CustomEvent:"readonly", KeyboardEvent:"readonly", screen:"readonly", open:"readonly" } }, rules: { "no-undef": "error", "no-use-before-define": ["warn", { functions: false, classes: false, variables: true }] } }];
+// Lint settings: catches misspelled or missing names (no-undef). Run with: npm run lint
+const browser = ["chrome","self","indexedDB","document","window","location","history","DOMParser","Highlight","CSS","matchMedia","getComputedStyle","Node","NodeFilter","requestAnimationFrame","cancelAnimationFrame","MutationObserver","IntersectionObserver","WikiCheckHL","WikiCheckSources","WikiCheckResearch","WikiCheckVerify","WikiCheckMatch","WikiCheckClaim","WikiCheckScoring","WikiCheckPanelStyle","WikiCheckUtil","computeScores","alert","HTMLElement","Element","ResizeObserver","innerWidth","innerHeight","scrollX","scrollY","Image","importScripts","screen","open"];
+const shared = ['console', 'fetch', 'URL', 'URLSearchParams', 'AbortSignal', 'TextDecoder', 'performance', 'Blob', 'Response',
+  'navigator', 'Event', 'CustomEvent', 'KeyboardEvent', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
+  'structuredClone', 'queueMicrotask', 'Intl'];
+
+export default [
+  { ignores: ['lib/**', 'dist/**', 'node_modules/**', 'tests/**'] },
+  {
+    files: ['**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'module',
+      globals: Object.fromEntries([...browser, ...shared].map((k) => [k, 'readonly']))
+    },
+    rules: {
+      'no-undef': 'error',
+      'no-use-before-define': ['error', { functions: false, classes: false, variables: true }]
+    }
+  }
+];

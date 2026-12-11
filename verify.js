@@ -46,16 +46,11 @@ globalThis.WikiCheckVerify = (() => {
     .links { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
     :host(.dark) .bar { background: #3a3d42; }
     :host(.dark) a { color: #88a3e8; }`;
-  const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const clip = (x, n) => (x.length > n ? x.slice(0, n) + '…' : x);
+  const { esc, clip, isDark } = globalThis.WikiCheckUtil;
   const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 
   let root, pill, card, hoverSup = null, openSup = null, pillTimer = null, hideTimer = null;
 
-  function isDark() {
-    const h = document.documentElement.classList;
-    return h.contains('skin-theme-clientpref-night') || (h.contains('skin-theme-clientpref-os') && matchMedia('(prefers-color-scheme: dark)').matches);
-  }
 
   // ---------- reading sources (one download per citation, shared by every [n] that cites it) ----------
   const readCache = new Map(); // ref li -> Promise<read result>
@@ -263,7 +258,7 @@ globalThis.WikiCheckVerify = (() => {
     const srcRows = r.cites.map((x) => {
       if (!x.read.ok || x.why) return `<li>${esc(x.label)} can't read: ${esc(cantRead(x.read, x.why))}</li>`;
       const w = j.whole.find((u) => u.src.cite === x);
-      return `<li>${esc(x.label)} <a href="${esc(w ? jumpFor(w) : x.read.url)}" target="_blank" rel="noreferrer">${esc(x.read.title ? clip(x.read.title, 60) : host(x.read.url))}</a> (${esc(host(x.read.url))}${x.read.note ? ', ' + esc(x.read.note) : ''})${w ? ` · whole sentence ${Math.round(w.score * 100)}/100` : ''}</li>`;
+      return `<li>${esc(x.label)} <a href="${esc(w ? jumpFor(w) : x.read.url)}" target="_blank" rel="noreferrer">${esc(x.read.title ? clip(x.read.title, 60) : host(x.read.url))}</a> (${esc(host(x.read.url))}${x.read.note ? ', ' + esc(x.read.note) : ''}${x.read.saved ? ', saved copy' : ''})${w ? ` · whole sentence ${Math.round(w.score * 100)}/100` : ''}</li>`;
     }).join('');
     render(`${claimHtml}
       <div class="res ${v.cls}"><div class="v">${esc(v.label)}</div>${j.useParts ? 'Its parts are backed by different passages' + (multi ? ' or sources' : '') + '. ' : ''}${v.note}
@@ -298,8 +293,18 @@ globalThis.WikiCheckVerify = (() => {
   // ---------- check all ----------
   const SYMBOL = { good: '✓', mid: '~', bad: '✗', unk: '?' };
   const TITLE = { good: 'Supported by the cited source(s)', mid: 'Partly supported', bad: 'Not confirmed by the readable source text', unk: "Can't read the source" };
+  // Marks shown on the page, by citation and sentence, so they can be saved and put back when the article is reopened.
+  const marks = new Map(); // key -> { cls, label, score }
+  let onMarks = null;
+  const supKey = (sup) => `${sup.textContent.trim()}|${(M.claimFor(sup)?.claim || '').slice(0, 240)}`;
   function badge(sup, r) {
     if (!r || !r.v || r.v.label === 'needs permission') return;
+    const mk = { cls: r.v.cls, label: r.v.label, score: r.m ? Math.round(r.m.score * 100) : null };
+    marks.set(supKey(sup), mk);
+    drawMark(sup, mk);
+    if (onMarks) onMarks();
+  }
+  function drawMark(sup, mk) {
     let b = sup.nextElementSibling;
     if (!b || !b.classList.contains('wc-vb')) {
       b = document.createElement('span');
@@ -307,9 +312,21 @@ globalThis.WikiCheckVerify = (() => {
       b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(sup); });
       sup.after(b);
     }
-    b.className = `wc-vb wc-vb-${r.v.cls}`;
-    b.textContent = SYMBOL[r.v.cls];
-    b.title = r.v.cls === 'unk' ? `${r.v.label}. Not counted as wrong. Click for details.` : `${TITLE[r.v.cls]}${r.m ? ` (match ${Math.round(r.m.score * 100)}%)` : ''}. Click for details.`;
+    b.className = `wc-vb wc-vb-${mk.cls}`;
+    b.textContent = SYMBOL[mk.cls];
+    b.title = mk.cls === 'unk' ? `${mk.label}. Not counted as wrong. Click for details.` : `${TITLE[mk.cls]}${mk.score != null ? ` (match ${mk.score}%)` : ''}. Click for details.`;
+  }
+  // Puts back saved marks. Citations whose sentence has changed since are left unmarked.
+  function restore(saved) {
+    let n = 0;
+    for (const sup of allSups()) {
+      const mk = saved[supKey(sup)];
+      if (!mk || !SYMBOL[mk.cls]) continue;
+      marks.set(supKey(sup), mk);
+      drawMark(sup, mk);
+      n++;
+    }
+    return n;
   }
   function allSups() {
     const content = document.querySelector(CONTENT);
@@ -321,7 +338,7 @@ globalThis.WikiCheckVerify = (() => {
   async function checkAll(onProgress, limit = LIMIT) {
     if (running) return running;
     const sups = allSups().slice(0, limit);
-    const counts = { good: 0, mid: 0, bad: 0, unk: 0, why: {}, total: sups.length, done: 0, needPermission: false };
+    const counts = { good: 0, mid: 0, bad: 0, unk: 0, why: {}, total: sups.filter((s) => M.refItem(s)).length, done: 0, needPermission: false };
     let stop = false;
     running = (async () => {
       // Group by source so each one is downloaded once; four downloads at a time.
@@ -375,5 +392,5 @@ globalThis.WikiCheckVerify = (() => {
   }
 
   init();
-  return { open, checkAll, stopAll, summary, LIMIT, isRunning: () => !!running, total: () => allSups().length };
+  return { open, checkAll, stopAll, summary, restore, LIMIT, marks: () => Object.fromEntries(marks), set onMarks(f) { onMarks = f; }, isRunning: () => !!running, total: () => allSups().filter((s) => M.refItem(s)).length };
 })();

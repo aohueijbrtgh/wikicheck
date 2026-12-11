@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WikiCheck: Accuracy & Vandalism Radar",
   "short_name": "WikiCheck",
-  "version": "2.3.8",
+  "version": "2.4.1",
   "description": "Scores Wikipedia articles for accuracy and vandalism risk, flags suspicious edits, and checks whether cited sources back each claim.",
   "icons": {
     "16": "icons/icon16.png",
@@ -46,6 +46,7 @@
         "https://*.wikipedia.org/w/index.php*"
       ],
       "js": [
+        "util.js",
         "panel-style.js",
         "highlight.js",
         "sources.js",

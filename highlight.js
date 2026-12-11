@@ -110,12 +110,7 @@ globalThis.WikiCheckHL = (() => {
     if (globalThis.CSS && CSS.highlights) { CSS.highlights.delete('wc-recent-sent'); CSS.highlights.delete('wc-sus-sent'); }
   }
 
-  const ago = (ts) => {
-    const s = (Date.now() - Date.parse(ts)) / 1000;
-    if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
-    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-    return `${Math.round(s / 86400)} days ago`;
-  };
+  const { ago, esc } = globalThis.WikiCheckUtil;
 
   function apply(root, result, opts) {
     clear();
@@ -211,6 +206,9 @@ globalThis.WikiCheckHL = (() => {
     sus.length ? CSS.highlights.set('wc-sus-sent', new Highlight(...sus)) : CSS.highlights.delete('wc-sus-sent');
   }
 
+  function sameBlock(a, b) { return a.closest('p, li, td, dd, th') === b.closest('p, li, td, dd, th'); }
+  function groupCount(cls) { return groups(cls).length; }
+
   function counts() {
     // Groups of adjacent marks from the same edit count as one highlight.
     return {
@@ -233,8 +231,6 @@ globalThis.WikiCheckHL = (() => {
     }
     return out;
   }
-  const sameBlock = (a, b) => a.closest('p, li, td, dd, th') === b.closest('p, li, td, dd, th');
-  const groupCount = (cls) => groups(cls).length;
 
   function next(kind) {
     const g = groups(`wc-${kind}`);
@@ -275,8 +271,7 @@ globalThis.WikiCheckHL = (() => {
   let tipHost = null;
   let tip = null;
   let hideTimer = null;
-  const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const clip = (x, n = 220) => (x.length > n ? x.slice(0, n) + '…' : x);
+  const clip = (x, n = 220) => globalThis.WikiCheckUtil.clip(x, n);
 
   function ensureTip() {
     if (tipHost) return;

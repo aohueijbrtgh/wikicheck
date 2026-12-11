@@ -3,6 +3,7 @@
 import { computeScores, scanAddedText, isTrustedUser, isUnestablished, extractSegments, segmentLooksBad } from './scoring.js';
 
 const UA = `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension; accuracy and vandalism radar)`;
+let requestCount = 0; // reported with each analysis, to keep an eye on how many calls a page costs
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const memCache = new Map();
 
@@ -111,6 +112,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e), tried: [] }));
     return true;
   }
+  if (msg && msg.type === 'clearSaved') {
+    clearSaved().then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
   if (msg && msg.type === 'grantSources') {
     chrome.tabs.create({ url: chrome.runtime.getURL('grant.html') });
     sendResponse({ ok: true });
@@ -154,9 +159,9 @@ async function loadTalk({ host, title }) {
 }
 
 // ---------- Reading cited sources ----------
-// Done in an offscreen document (it can parse HTML and run pdf.js). Results are kept in memory for
-// 30 minutes, so checking several sentences against the same source downloads it once.
-const sourceCache = new Map();
+// Done in an offscreen document (it can parse HTML and run pdf.js). What was read is saved on this computer
+// (IndexedDB) for 30 days, so reopening an article or checking another sentence doesn't download a source again.
+// Failed downloads are kept for a day only, in case the site was briefly down.
 let offscreenReady = null;
 async function ensureOffscreen() {
   if (await chrome.offscreen.hasDocument?.()) return;
@@ -167,18 +172,79 @@ async function ensureOffscreen() {
   }
   await offscreenReady;
 }
+
+const SOURCE_TTL = 30 * 86400e3, SOURCE_FAIL_TTL = 86400e3, SOURCE_MAX = 1500;
+const sourceMem = new Map();
+let dbP = null;
+function sourceDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (!dbP) {
+    dbP = new Promise((resolve) => {
+      const req = indexedDB.open('wikicheck-sources', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('s', { keyPath: 'k' }).createIndex('t', 't');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+  }
+  return dbP;
+}
+function idb(store, mode, fn) {
+  return sourceDb().then((db) => db && new Promise((resolve) => {
+    const tx = db.transaction(store, mode);
+    const r = fn(tx.objectStore(store));
+    tx.oncomplete = () => resolve(r && 'result' in r ? r.result : true);
+    tx.onerror = tx.onabort = () => resolve(null);
+  })).catch(() => null);
+}
+async function sourceGet(k) {
+  const e = sourceMem.get(k) || await idb('s', 'readonly', (st) => st.get(k));
+  if (!e) return null;
+  if (Date.now() - e.t > (e.v.ok ? SOURCE_TTL : SOURCE_FAIL_TTL)) return null;
+  sourceMem.set(k, e);
+  if (sourceMem.size > 80) sourceMem.delete(sourceMem.keys().next().value);
+  return e.v;
+}
+let sourcePuts = 0;
+function sourcePut(k, v) {
+  const e = { k, t: Date.now(), v };
+  sourceMem.set(k, e);
+  if (sourceMem.size > 80) sourceMem.delete(sourceMem.keys().next().value);
+  idb('s', 'readwrite', (st) => st.put(e));
+  if (++sourcePuts % 50 === 1) pruneSources();
+}
+// Keeps the newest SOURCE_MAX sources.
+function pruneSources() {
+  idb('s', 'readwrite', (st) => {
+    const count = st.count();
+    count.onsuccess = () => {
+      let extra = count.result - SOURCE_MAX;
+      if (extra <= 0) return;
+      st.index('t').openCursor().onsuccess = (ev) => {
+        const c = ev.target.result;
+        if (!c || extra-- <= 0) return;
+        c.delete();
+        c.continue();
+      };
+    };
+  });
+}
+async function clearSaved() {
+  sourceMem.clear();
+  await idb('s', 'readwrite', (st) => st.clear());
+  const all = await chrome.storage.local.get(null);
+  await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('checks|')));
+}
+
 async function readCitation(src) {
   const granted = await chrome.permissions.contains({ origins: ['<all_urls>'] });
   if (!granted) return { ok: false, needPermission: true, tried: [] };
   const key = JSON.stringify([src.direct, src.archived, src.ids, src.doi, src.pmc]);
-  const hit = sourceCache.get(key);
-  if (hit && Date.now() - hit.t < 30 * 60 * 1000) return hit.v;
+  const hit = await sourceGet(key);
+  if (hit) return { ...hit, saved: true };
   await ensureOffscreen();
   const v = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'readCitation', src });
-  if (v && (v.ok || (v.tried || []).length)) {
-    sourceCache.set(key, { t: Date.now(), v });
-    if (sourceCache.size > 80) sourceCache.delete(sourceCache.keys().next().value);
-  }
+  // Don't keep failures caused by this computer being offline.
+  if (v && (v.ok || ((v.tried || []).length && navigator.onLine !== false))) sourcePut(key, v);
   return v || { ok: false, tried: [] };
 }
 
@@ -458,7 +524,6 @@ function isTempName(u) {
   return typeof u === 'string' && /^~\d{4}-/.test(u);
 }
 
-let requestCount = 0; // reported with each analysis, to keep an eye on how many calls a page costs
 async function mw(api, params) {
   requestCount++;
   const url = new URL(api);
