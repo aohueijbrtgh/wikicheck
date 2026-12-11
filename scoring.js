@@ -13,7 +13,10 @@ export const EXPLAIN = {
     'Reliability (0 to 100, higher is better) estimates how likely you are to land on a vandalized or disputed version. ' +
     'It comes from a model fitted on 310 Wikipedia articles: each was scored as it stood 45 days earlier and then checked for whether it showed ' +
     'content that was later reverted for more than a few hours in the next 30 days. The model weighs how often the article was hit before, ' +
-    'how much of the time it showed reverted content, how busy and how prominent it is (edits, watchers, protection), and the share of anonymous editors. ' +
+    'how much of the time it showed reverted content, how busy it is, whether it is edit-protected, how many people watch it, and the share of anonymous editors. ' +
+    'Protection and watchers lower the score rather than raise it: pages get protected and watched because they attract vandalism, so in the data they mark a target, ' +
+    'even though protection itself blocks some of it. A higher share of anonymous editors nudges the score up slightly, because once the other signals are counted, ' +
+    'articles with more anonymous editing were a little less likely to show reverted content. These are patterns from a small sample (310 articles), not proven causes. ' +
     'In testing it ranked articles correctly 85% of the time (AUC 0.85). Prominent, busy articles score lower than you might expect: they are fixed fast, ' +
     'but they are hit so often that bad content is visible more of the time. An unreviewed newest edit with a high revert risk lowers the score further.',
   status:
@@ -126,18 +129,12 @@ function assessmentClass(page) {
 function protectionInfo(page) {
   const edit = (page.protection || []).filter((p) => p.type === 'edit').map((p) => p.level);
   const pending = !!(page.flagged && (page.flagged.protection_level || page.flagged.level != null));
-  if (edit.includes('sysop')) return { label: 'Fully protected', score: 100 };
-  if (edit.includes('templateeditor')) return { label: 'Template-protected', score: 95 };
-  if (edit.includes('extendedconfirmed')) return { label: 'Extended-confirmed protected', score: 90 };
-  if (edit.includes('autoconfirmed')) return { label: 'Semi-protected', score: 75 };
-  if (pending) return { label: 'Pending changes review', score: 65 };
-  return { label: 'Unprotected (anyone can edit)', score: 40 };
-}
-
-function watcherScore(w) {
-  if (w == null) return { label: 'Fewer than 30 watchers', score: 20 };
-  // 30 -> 40, 300 -> 70, 3000 -> 100
-  return { label: `${w.toLocaleString()} watchers`, score: clamp(40 + 30 * Math.log10(w / 30)) };
+  if (edit.includes('sysop')) return 'Fully protected';
+  if (edit.includes('templateeditor')) return 'Template-protected';
+  if (edit.includes('extendedconfirmed')) return 'Extended-confirmed protected';
+  if (edit.includes('autoconfirmed')) return 'Semi-protected';
+  if (pending) return 'Pending changes review';
+  return 'Unprotected (anyone can edit)';
 }
 
 const REVERTED_TAG = 'mw-reverted';
@@ -149,22 +146,6 @@ function blend(parts) {
   let w = 0;
   for (const [v, wt] of parts) if (v != null) { sum += v * wt; w += wt; }
   return w ? sum / w : 50;
-}
-
-// Piecewise-linear interpolation on a log scale: points = [[x, score], ...] with x ascending.
-function logScale(x, points) {
-  const lx = Math.log10(Math.max(x, 1e-6));
-  if (x <= points[0][0]) return points[0][1];
-  for (let i = 1; i < points.length; i++) {
-    const [x0, y0] = points[i - 1];
-    const [x1, y1] = points[i];
-    if (x <= x1) {
-      const a = Math.log10(Math.max(x0, 1e-6));
-      const b = Math.log10(x1);
-      return y0 + ((lx - a) / (b - a)) * (y1 - y0);
-    }
-  }
-  return points[points.length - 1][1];
 }
 
 // How much of the time window did the article show content that was later reverted?
@@ -289,20 +270,9 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
 
   // ----- Reliability -----
   const prot = protectionInfo(page);
-  const watch = watcherScore(page.watchers);
   const windowRevs = revs;
   const exp = exposureStats(allRevs, now);
-  // Share of time the article showed content that was later reverted.
-  const exposureScore = clamp(logScale(exp.share, [[0.0002, 100], [0.001, 90], [0.01, 65], [0.025, 50], [0.05, 38], [0.15, 15], [0.4, 0]]));
-  // How often it gets hit at all (reverted edits per 30 days).
-  const attackRaw = clamp(logScale(exp.revertedPer30, [[0.1, 100], [1, 85], [3, 70], [10, 45], [30, 15], [100, 0]]));
-  // Few edits = little evidence either way, so pull both history scores toward a neutral 70.
-  const confidence = Math.min(1, exp.edits / 20);
-  const exposureFinal = confidence * exposureScore + (1 - confidence) * 70;
-  const attackScore = confidence * attackRaw + (1 - confidence) * 70;
   const unestCount = windowRevs.filter((r) => r._unestablished).length;
-  const unestFrac = windowRevs.length ? unestCount / windowRevs.length : 0;
-  const unestScore = clamp(100 - unestFrac * 120);
   // Only an unreviewed newest edit counts; one made by an experienced editor is fine.
   const latestRR = latest._rrAdj ?? latest._rr;
   const latestReviewed = !tail.includes(latest);
@@ -341,7 +311,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   else if (tail.length) status = { level: 'ok', text: 'Recent edits look normal (not yet reviewed)' };
   else status = { level: 'ok', text: 'No unreviewed recent edits' };
 
-  if (exp.edits < 20) notes.push(`Only ${exp.edits} edit${exp.edits === 1 ? '' : 's'} in the last year, so the Reliability history parts carry little evidence and are pulled toward a neutral 70.`);
+  if (exp.edits < 20) notes.push(`Only ${exp.edits} edit${exp.edits === 1 ? '' : 's'} in the last year, so Reliability has little history to go on.`);
   if (!englishWiki) notes.push('Quality grades, cleanup banners and [citation needed] tags are only read on English Wikipedia, so Accuracy here leans on sourcing and the quality model.');
   if (disambig) notes.push('This is a disambiguation page, so scores are not very meaningful.');
   if (latestRR == null && articleQuality == null) notes.push('Wikimedia\'s machine learning service did not respond, so scores use page data only.');
@@ -382,9 +352,10 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
       { label: 'How often it gets hit', value: `${exp.revertedPer30.toFixed(1)} reverted edits per month (registered editors count half)`, score: null },
       { label: 'Time showing reverted content', value: `${(exp.share * 100).toFixed(exp.share < 0.01 ? 2 : 1)}% of the last ${exp.days} days (typical fix: ${fmtDuration(exp.medianMinutes)})`, score: null },
       { label: 'Edits per month', value: `${Math.round(editsPer30)}`, score: null },
-      { label: 'Protection', value: prot.label, score: null },
-      { label: 'Watchers', value: watch.label, score: null },
-      { label: 'New or anonymous editors', value: `${unestCount} of last ${windowRevs.length} edits`, score: null },
+      { label: 'Protection', value: `${prot}${protEdit ? ' (protected pages are usually targets, so this lowers the score)' : ''}`, score: null },
+      { label: 'Watchers', value: `${page.watchers == null ? 'Fewer than 30' : page.watchers.toLocaleString()} (more watchers marks a more prominent target, so this lowers the score slightly)`, score: null },
+      { label: 'Anonymous editors', value: `${Math.round(anonFrac * 100)}% of the last ${windowRevs.length} edits (in the data this nudged risk down slightly)`, score: null },
+      { label: 'New or anonymous editors', value: `${unestCount} of last ${windowRevs.length} edits (shown for context; not part of the score)`, score: null },
       { label: 'Newest edit revert risk', value: latestReviewed ? 'Made by an experienced editor' : latestRR == null ? 'Unavailable' : `${Math.round(latestRR * 100)}%`, score: latestReviewed || latestRR != null ? Math.round(rrScore) : null },
       { label: 'Activity this week', value: `${editsLastWeek} edits, ${recentReverts} reverts${editWar ? ' (possible edit war)' : ''}`, score: null }
     ],
