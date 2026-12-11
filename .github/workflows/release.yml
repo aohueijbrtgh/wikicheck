@@ -1,8 +1,11 @@
-# When a GitHub Release (for example v2.4.1) is published, builds the Chrome Web Store zip and attaches it,
-# so the extension can be downloaded ready to install.
+# Publishes the Chrome Web Store zip as a GitHub Release, so the extension can be downloaded ready to install.
+# Two ways to start it:
+#   - Actions tab > Release > Run workflow: makes release v<version from manifest.json> with the zip attached.
+#   - Publishing a release yourself (Releases > Draft a new release, tag v<version>): the zip is attached to it.
 name: Release
 
 on:
+  workflow_dispatch:
   release:
     types: [published]
 
@@ -17,18 +20,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check the version matches the tag
+      - name: Work out the version
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          REL_TAG: ${{ github.event.release.tag_name }}
         run: |
-          v=$(node -p "require('./manifest.json').version")
-          [ "v$v" = "$TAG" ] || { echo "manifest.json says $v but the tag is $TAG"; exit 1; }
+          v="v$(node -p "require('./manifest.json').version")"
+          if [ -n "$REL_TAG" ] && [ "$REL_TAG" != "$v" ]; then echo "manifest.json says $v but the release is $REL_TAG"; exit 1; fi
+          echo "TAG=$v" >> "$GITHUB_ENV"
       - name: Test
         run: npm install --no-audit --no-fund && npm run lint && npm test
       - name: Build
         run: sh build.sh --release
-      - name: Attach the zip to the release
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" dist/wikicheck-extension.zip --clobber
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/wikicheck-extension.zip --clobber
+          else
+            gh release create "$TAG" dist/wikicheck-extension.zip --target "$GITHUB_SHA" --title "WikiCheck $TAG" \
+              --notes "Download wikicheck-extension.zip below, unzip it into a folder you'll keep, and load that folder in chrome://extensions (Developer mode on, then Load unpacked). See the README for details."
+          fi
