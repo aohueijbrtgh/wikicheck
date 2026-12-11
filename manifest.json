@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WikiCheck: Accuracy & Vandalism Radar",
   "short_name": "WikiCheck",
-  "version": "2.5.5",
+  "version": "2.6.0",
   "minimum_chrome_version": "116",
   "description": "Scores Wikipedia articles for accuracy and vandalism risk, flags suspicious edits, and checks whether cited sources back each claim.",
   "icons": {
@@ -29,7 +29,8 @@
   ],
   "host_permissions": [
     "https://*.wikipedia.org/*",
-    "https://api.wikimedia.org/*"
+    "https://api.wikimedia.org/*",
+    "https://inference.wikimedia.org/*"
   ],
   "content_scripts": [
     {

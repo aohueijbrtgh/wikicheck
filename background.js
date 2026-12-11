@@ -1,9 +1,10 @@
 // WikiCheck background service worker.
 // Fetches free Wikimedia data (MediaWiki Action API + Lift Wing ML models) and computes scores.
-import { computeScores, scanAddedText, isTrustedUser, isUnestablished, extractSegments, segmentLooksBad } from './scoring.js';
+import { computeScores, scanAddedText, isTrustedUser, isUnestablished, extractSegments, segmentLooksBad, isTempName } from './scoring.js';
+import { mwFetch } from './wikiapi.js';
 
 const UA = `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension; accuracy and vandalism radar)`;
-let requestCount = 0; // reported with each analysis, to keep an eye on how many calls a page costs
+let requestCount = 0; // reported with each analysis (approximate when two articles load at the same time)
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const memCache = new Map();
 
@@ -31,7 +32,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 // going to sleep but is cleared when the browser closes.
 async function cacheGet(key, ttl) {
   const m = memCache.get(key);
-  if (m && Date.now() - m.t < ttl) return m.v;
+  if (m && Date.now() - m.t < ttl) { memCache.delete(key); memCache.set(key, m); return m.v; } // most recently used last
   try {
     const s = (await chrome.storage.session.get(key))[key];
     if (s && Date.now() - s.t < ttl) { memCache.set(key, s); return s.v; }
@@ -52,7 +53,7 @@ function cacheSet(key, v) {
 }
 async function cached(key, ttl, fn) {
   const hit = await cacheGet(key, ttl);
-  if (hit) return hit;
+  if (hit != null) return hit;
   const v = await fn();
   cacheSet(key, v);
   return v;
@@ -126,7 +127,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 // ---------- Talk page activity ----------
 // Recent talk page edits, grouped by the discussion they were in ("/* Section */" in the edit summary).
-const FACT_RX = /disput|accura|inaccura|incorrect|wrong|error|mistake|false|misleading|misrepresent|\bpov\b|neutral|bias|undue|source|citation|cite|reliab|fact|claim|evidence|contradict|outdated|hoax|fringe|original research|synth|verif/i;
+// Words that point to an argument about content. Plain "source", "cite" or "claim" are left out: they match routine threads.
+const FACT_RX = /disput|inaccura|incorrect|\bwrong\b|mistake|\bfalse\b|misleading|misrepresent|\bpov\b|neutral|\bbias|undue|unreliable|reliability|citation needed|fact.?check|factual|contradict|outdated|hoax|fringe|original research|\bsynth|verif|accuracy|propaganda|cherry.?pick/i;
 async function loadTalk({ host, title }) {
   const api = `https://${host}/w/api.php`;
   const since = new Date(Date.now() - 30 * 86400e3).toISOString();
@@ -152,7 +154,8 @@ async function loadTalk({ host, title }) {
     exists: true,
     edits: revs.length,
     editors: new Set(revs.map((r) => r.user)).size,
-    threads: list.slice(0, 8),
+    // Fact threads sort first, so keeping at least that many means every counted debate is listed.
+    threads: list.slice(0, Math.max(8, list.filter((t) => t.fact).length)),
     factThreads: list.filter((t) => t.fact && t.users >= 2).length,
     url: `https://${host}/wiki/Talk:${encodeURIComponent(title.replace(/ /g, '_'))}`
   };
@@ -316,7 +319,8 @@ async function loadHistory(p) {
   }
   for (const m of months) {
     m.partial = !complete && oldest && m.key <= oldest;
-    m.score = m.edits ? Math.round(Math.max(0, Math.min(100, 100 - (m.reverted / m.edits) * 250))) : null;
+    // Smooth: 5% reverted -> 82, 10% -> 67, 25% -> 37, 50% -> 14.
+    m.score = m.edits ? Math.round(100 * Math.exp(-4 * (m.reverted / m.edits))) : null;
   }
   return { months, complete };
 }
@@ -475,7 +479,8 @@ async function getCore(p) {
 async function analyze(p) {
   const recentDays = Number(p.recentDays ?? 7);
   // The page's revision id is part of the key, so a new edit always gets a fresh analysis.
-  const key = `a|${p.host}|${p.title}|${p.oldid || p.revid || 'cur'}|${recentDays}`;
+  // The page signals (refs, tags, sources) are in it too, since Accuracy is computed from them.
+  const key = `a|${p.host}|${p.title}|${p.oldid || p.revid || 'cur'}|${recentDays}|${hashStr(JSON.stringify(p.dom || {}))}`;
   if (!p.force) {
     const hit = await cacheGet(key, CACHE_TTL_MS);
     if (hit) return { ...hit, cached: true };
@@ -522,17 +527,16 @@ async function analyze(p) {
   return result;
 }
 
-function isTempName(u) {
-  return typeof u === 'string' && /^~\d{4}-/.test(u);
+// Short, stable string hash (FNV-1a) for cache keys.
+function hashStr(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
 }
 
-async function mw(api, params) {
+function mw(api, params) {
   requestCount++;
-  const url = new URL(api);
-  for (const [k, v] of Object.entries({ format: 'json', formatversion: '2', origin: '*', ...params })) url.searchParams.set(k, v);
-  const res = await fetch(url, { headers: { 'Api-User-Agent': UA }, signal: AbortSignal.timeout(12000) });
-  if (!res.ok) throw new Error(`MediaWiki API ${res.status}`);
-  return res.json();
+  return mwFetch(api, params, UA);
 }
 
 async function liftwing(model, body) {

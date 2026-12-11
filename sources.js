@@ -38,7 +38,8 @@ globalThis.WikiCheckSources = (() => {
   function lookup(url, rsp) {
     const host = url.hostname.toLowerCase().replace(/^www\./, '');
     const full = host + url.pathname.toLowerCase();
-    for (const [p, entry] of rsp.paths) if (full.startsWith(p)) return { domain: p, ...entry };
+    // A listed path matches itself and what is below it ("site.com/blog" not "site.com/blogger").
+    for (const [p, entry] of rsp.paths) if (full === p || full.startsWith(p.endsWith('/') ? p : p + '/')) return { domain: p, ...entry };
     const parts = host.split('.');
     for (let i = 0; i < parts.length - 1; i++) {
       const d = parts.slice(i).join('.');
