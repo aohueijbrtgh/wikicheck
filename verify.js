@@ -22,7 +22,7 @@ globalThis.WikiCheckVerify = (() => {
     .claim { font-style: italic; }
     .res { margin-top: 8px; padding: 8px; border-radius: 6px; }
     .res .v { font-weight: 800; margin-bottom: 2px; }
-    .good { background: #d5fdf4; color: #0b5e4a; } .mid { background: #fef6e7; color: #7a4a00; } .bad { background: #fee7e6; color: #8a1f11; } .unk { background: #f0f1f3; color: #3a3d42; }
+    .good { background: #d5fdf4; color: #0b5e4a; } .mid { background: #fef6e7; color: #7a4a00; } .bad { background: #f0f1f3; color: #3a3d42; } .unk { background: #f0f1f3; color: #3a3d42; }
     .ex { margin-top: 4px; padding: 6px 8px; border-left: 3px solid #c8ccd1; background: #f8f9fa; word-wrap: break-word; }
     mark { background: #fde68a; color: inherit; padding: 0 1px; border-radius: 2px; }
     .meta { color: #54595d; font-size: 12px; margin-top: 6px; }
@@ -37,12 +37,12 @@ globalThis.WikiCheckVerify = (() => {
     :host(.dark) .ex { background: #2a2c30; border-color: #4a4d52; }
     :host(.dark) mark { background: #6b5310; }
     :host(.dark) .good { background: #123d33; color: #8ee8cf; } :host(.dark) .mid { background: #3f3018; color: #f0c070; }
-    :host(.dark) .bad { background: #4a1f1b; color: #ffb3aa; } :host(.dark) .unk { background: #2a2c30; color: #c8ccd1; }
+    :host(.dark) .bad { background: #2a2c30; color: #c8ccd1; } :host(.dark) .unk { background: #2a2c30; color: #c8ccd1; }
     .why { margin: 6px 0 0; padding-left: 16px; font-size: 12px; }
     .why li { margin: 1px 0; }
     .bar { height: 6px; border-radius: 3px; background: #eaecf0; margin-top: 6px; overflow: hidden; }
     .bar > span { display: block; height: 100%; }
-    .bar .good { background: #14866d; } .bar .mid { background: #c27c0e; } .bar .bad { background: #d33; } .bar .unk { background: #a2a9b1; }
+    .bar .good { background: #14866d; } .bar .mid { background: #c27c0e; } .bar .bad { background: #72777d; } .bar .unk { background: #a2a9b1; }
     .links { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
     :host(.dark) .bar { background: #3a3d42; }
     :host(.dark) a { color: #88a3e8; }`;

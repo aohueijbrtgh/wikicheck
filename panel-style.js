@@ -125,5 +125,5 @@ table.ages tr.old td { color: var(--bad); font-weight: 600; }
 .checkall .btn { margin-left: 0; }
 .checkall { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }
 .vb { display: inline-block; min-width: 1.1em; text-align: center; color: #fff; border-radius: 3px; padding: 0 3px; font-size: 10px; }
-.vb.g { background: #14866d; } .vb.m { background: #c27c0e; } .vb.b { background: #d33; } .vb.u { background: #a2a9b1; }
+.vb.g { background: #14866d; } .vb.m { background: #c27c0e; } .vb.b { background: #72777d; } .vb.u { background: #a2a9b1; }
 `;
