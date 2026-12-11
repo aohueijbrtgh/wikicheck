@@ -69,7 +69,7 @@ Click the WikiCheck icon in Chrome's toolbar to:
 - in Research mode, turn the [citation needed] marks on or off,
 - **Forget saved checks**. The popup shows how much space saved checks use, and the size of the AI model, which is kept.
 
-The **🗺 Map** button next to the badge opens Chrome's side panel with a map of the articles this one links to and from. Bigger dots are mentioned more often in the article and sit closer to it, and the letters show Wikipedia's quality rating. Choose how many articles to show (5 to 100) with the slider; the choice is remembered. With many articles, only the most mentioned ones keep a label until you hover (tick **All labels** to show every one). Type in the search box to find an article in the map, and use + / − / ⤢ to zoom and fit.
+The **🗺 Map** button next to the badge opens Chrome's side panel with a map of the articles this one links to and from. Bigger dots are mentioned more often in the article and sit closer to it, and the letters show Wikipedia's quality rating. Choose how many articles to show (5 to 100) with the slider; the choice is remembered. With many articles, only the most mentioned ones keep a label until you hover (tick **All labels** to show every one). Type in the search box to find an article in the map, and use + / − / ⤢ to zoom and fit. The menu at the top right switches the map between light, dark and your system's setting.
 
 ## The AI model
 

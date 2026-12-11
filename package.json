@@ -5,7 +5,9 @@
   "description": "WikiCheck Chrome extension: development tests",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "build": "sh build.sh --release",
+    "check": "npm run lint && npm test && npm run build"
   },
   "devDependencies": {
     "eslint": "^9.0.0"

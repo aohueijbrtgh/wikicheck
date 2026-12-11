@@ -74,9 +74,10 @@
     const root = contentRoot();
     if (!root) return [];
     const byTitle = new Map();
-    for (const a of root.querySelectorAll('a[href^="/wiki/"]')) {
-      if (a.closest(LINK_SKIP)) continue;
-      const m = a.getAttribute('href').match(/^\/wiki\/([^#?]+)/);
+    // Wikipedia writes article links either as "/wiki/X" or as full addresses on the same site.
+    for (const a of root.querySelectorAll('a[href*="/wiki/"]')) {
+      if (a.closest(LINK_SKIP) || a.hostname !== location.hostname) continue;
+      const m = a.pathname.match(/^\/wiki\/([^#?]+)/);
       if (!m) continue;
       const t = decodeURIComponent(m[1]).replace(/_/g, ' ');
       if (/^[^:]+:/.test(t) && !/^[^:]+: /.test(t)) continue; // namespaces like File:, Help:, Category:
