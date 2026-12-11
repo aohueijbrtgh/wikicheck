@@ -8,7 +8,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const DIR = path.dirname(new URL(import.meta.url).pathname);
-const LABEL_HOURS = 3; // "showed reverted content for hours": at least 3 hours in total in the 30 days
+// Outcome: the article showed vandalism (see collect.mjs) for at least 3 hours in total in the 30 days after T0.
+// LABEL=all uses every reverted edit instead, including content disputes between registered editors.
+const LABEL_HOURS = 3;
+const LABEL_COL = process.env.LABEL === 'all' ? 'hours' : 'vandalHours';
 // Candidate sets, simplest first. Protection and watchers are confounded (pages get protected and watched because
 // they are attacked), so they are kept only if they clearly help on articles the model was not fitted on.
 const SETS = {
@@ -28,7 +31,8 @@ function readCsv(file) {
     const m = l.match(/^("(?:[^"\\]|\\.)*"),(.*)$/);
     const vals = [JSON.parse(m[1]), ...m[2].split(',')];
     const r = Object.fromEntries(cols.map((c, i) => [c, i < 4 ? vals[i] : Number(vals[i])]));
-    r.y = r.hours >= LABEL_HOURS ? 1 : 0;
+    r.y = r[LABEL_COL] >= LABEL_HOURS ? 1 : 0;
+    r.yAll = r.hours >= LABEL_HOURS ? 1 : 0;
     return r;
   });
 }
@@ -158,7 +162,7 @@ const pct = (v) => (v * 100).toFixed(1) + '%';
 const table = (e) => e.bins.map((b, i) => `| ${i + 1} | ${pct(b.predicted)} | ${pct(b.observed)} |`).join('\n');
 const report = `# Reliability model fit
 
-Outcome: the article showed content that was later reverted for at least ${LABEL_HOURS} hours in total during the 30 days after T0.
+Outcome: the article showed ${LABEL_COL === 'hours' ? 'content that was later reverted' : 'vandalism (a reverted edit by an anonymous or temporary account, or one reverted by ClueBot NG or with a revert summary mentioning vandalism)'} for at least ${LABEL_HOURS} hours in total during the 30 days after T0. ${LABEL_COL === 'hours' ? '' : `Counting every reverted edit, including disputes between registered editors, ${(rows.filter((r) => r.yAll).length / rows.length * 100).toFixed(1)}% of snapshots would qualify, against ${(rows.filter((r) => r.y).length / rows.length * 100).toFixed(1)}% for vandalism only.`}
 
 - Data: ${rows.length} snapshots of ${nArt(rows)} articles (random articles plus the most-viewed ones).
 - Train: ${train.length} snapshots of ${nArt(train)} articles at T0 ${t0s.join(', ')}; ${pct(train.filter((r) => r.y).length / train.length)} had the outcome.

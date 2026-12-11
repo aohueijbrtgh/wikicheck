@@ -4,7 +4,10 @@
 // 2. For each article and snapshot date T0 it rebuilds what the extension would have seen at T0 (the 200 newest
 //    revisions, edit protection from the protection log, today's watcher count) and computes the model inputs with the
 //    extension's own code (reliabilityFeatures in scoring.js).
-// 3. Outcome: hours in the 30 days after T0 during which the article showed an edit that was later reverted.
+// 3. Outcomes, for the 30 days after T0: `hours`, during which the article showed any edit that was later reverted, and
+//    `vandalHours`, counting only vandalism: the reverted edit came from an anonymous or temporary account, or the revert
+//    was made by an anti-vandal bot (ClueBot NG) or its summary says vandalism. Reverts between registered editors with
+//    no such sign are treated as content disputes, not vandalism.
 // Articles are split into train and test by a hash of the title. Test articles get only the newest snapshot and train
 // articles only older ones whose 30-day outcome ends before it, so the test set is later in time and unseen.
 import fs from 'node:fs';
@@ -92,7 +95,7 @@ async function revisionsBefore(title, t0, t1) {
   const revs = [];
   let cont = {};
   for (let page = 0; page < 8; page++) {
-    const j = await get(API, { action: 'query', titles: title, prop: 'revisions', rvprop: 'ids|timestamp|user|tags|flags|size', rvlimit: '500', rvstart: new Date(t1).toISOString(), ...cont });
+    const j = await get(API, { action: 'query', titles: title, prop: 'revisions', rvprop: 'ids|timestamp|user|tags|flags|size|comment', rvlimit: '500', rvstart: new Date(t1).toISOString(), ...cont });
     revs.push(...(j.query.pages?.[0]?.revisions || []));
     if (!j.continue || revs.filter((r) => Date.parse(r.timestamp) <= t0).length >= 200) return { revs, complete: true };
     cont = j.continue;
@@ -101,20 +104,31 @@ async function revisionsBefore(title, t0, t1) {
 }
 
 // Hours in (t0, t1] during which the article showed an edit that was later reverted: an exposure opens at a
-// reverted edit and closes at the next revert (or at t1).
-function exposureHours(revs, t0, t1) {
+// reverted edit and closes at the next revert (or at t1). Returns all such hours and the vandalism-only hours.
+const VANDAL_RX = /vandal|\brvv\b|graffiti|nonsense|disruptive|test edit|blanking|cluebot/i;
+const isAnon = (r) => !!(r.anon || r.temp || r.userhidden || /^~\d{4}-/.test(r.user || ''));
+export function exposureHours(revs, t0, t1) {
   let open = null;
+  let openAnon = false;
   let hours = 0;
+  let vandalHours = 0;
+  const add = (end, vandal) => {
+    const h = Math.max(0, (Math.min(end, t1) - Math.max(open, t0)) / 3600e3);
+    hours += h;
+    if (vandal) vandalHours += h;
+  };
   for (const r of revs.slice().reverse()) {
     const ts = Date.parse(r.timestamp);
     if (open != null && (r.tags || []).some((t) => REVERT_TAGS.includes(t))) {
-      if (ts > t0) hours += (Math.min(ts, t1) - Math.max(open, t0)) / 3600e3;
+      if (ts > t0) add(ts, openAnon || VANDAL_RX.test(r.comment || '') || /cluebot/i.test(r.user || ''));
       open = null;
     }
-    if ((r.tags || []).includes('mw-reverted') && open == null) open = ts;
+    if ((r.tags || []).includes('mw-reverted')) {
+      if (open == null) { open = ts; openAnon = isAnon(r); } else openAnon ||= isAnon(r);
+    }
   }
-  if (open != null) hours += (t1 - Math.max(open, t0)) / 3600e3;
-  return hours;
+  if (open != null) add(t1, openAnon);
+  return { hours, vandalHours };
 }
 
 async function snapshot(info, log, t0iso) {
@@ -125,7 +139,7 @@ async function snapshot(info, log, t0iso) {
   const before = revs.filter((r) => Date.parse(r.timestamp) <= t0).slice(0, 200);
   if (!before.length) return null; // the article did not exist yet
   const f = reliabilityFeatures({ page: { protection: protectionAt(log, t0), watchers: info.watchers }, allRevs: before, now: t0 });
-  return { ...f.x, hours: exposureHours(revs, t0, t1) };
+  return { ...f.x, ...exposureHours(revs, t0, t1) };
 }
 
 async function pool(items, n, fn) {
@@ -162,7 +176,7 @@ async function main() {
     }
   });
   rows.sort((a, b) => a.title.localeCompare(b.title) || a.t0.localeCompare(b.t0));
-  const cols = ['title', 'source', 'split', 't0', ...FEATURES, 'hours'];
+  const cols = ['title', 'source', 'split', 't0', ...FEATURES, 'hours', 'vandalHours'];
   const num = (v) => (typeof v === 'number' ? +v.toFixed(4) : v);
   fs.writeFileSync(path.join(DIR, 'data.csv'), [cols.join(','), ...rows.map((r) => cols.map((c) => (c === 'title' ? JSON.stringify(r[c]) : num(r[c]))).join(','))].join('\n') + '\n');
   console.log(`Wrote ${rows.length} snapshots from ${Object.keys(infos).length} articles (${failed} failed)`);
