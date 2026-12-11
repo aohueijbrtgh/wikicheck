@@ -22,8 +22,3 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org/>
-
-The files in lib/ are third-party libraries under their own licences:
-Transformers.js and pdf.js (Apache 2.0, see lib/transformers-LICENSE and
-lib/pdfjs-LICENSE) and ONNX Runtime Web (MIT, see lib/onnxruntime-LICENSE).
-The AI model downloaded at run time (all-MiniLM-L6-v2) is Apache 2.0.
