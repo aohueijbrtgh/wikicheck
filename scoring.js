@@ -201,7 +201,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   allRevs = allRevs || revs;
   const notes = [];
   const latest = revs[0];
-  const disambig = !!page.pageprops?.disambiguation;
+  const disambig = page.pageprops?.disambiguation != null; // the API gives it as an empty string
 
   // ----- Accuracy -----
   const cls = assessmentClass(page);
