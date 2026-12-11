@@ -6,6 +6,14 @@ const svg = $('svg');
 const vp = $('vp');
 const tip = $('tip');
 const msg = $('msg');
+const MAX_MIN = 5, MAX_MAX = 100;
+const clampMax = (v) => Math.min(MAX_MAX, Math.max(MAX_MIN, Math.round(+v) || 32));
+const maxArticles = () => clampMax($('max').value);
+function setMsg(text, busy = false) {
+  msg.style.display = text ? 'flex' : 'none';
+  $('msgText').textContent = text || '';
+  msg.querySelector('.spin').style.display = busy ? '' : 'none';
+}
 const NS = 'http://www.w3.org/2000/svg';
 const { esc } = globalThis.WikiCheckUtil;
 
@@ -13,6 +21,7 @@ let current = { tabId: null, host: null, title: null };
 let graph = null; // { nodes, edges }
 let view = { x: 0, y: 0, k: 1 };
 let anim = 0;
+let viewMoved = false; // set once you pan or zoom, so the map stops refitting itself
 let loadSeq = 0;
 
 // ---------- data ----------
@@ -62,7 +71,7 @@ async function buildGraph(host, title, tabId, max, showOut, showIn) {
   const backSet = new Set((bl.query?.backlinks || []).map((b) => b.title));
 
   // Which of the first 100 outgoing links also link back here (one query per 50 titles).
-  const firstOut = outList.slice(0, 100);
+  const firstOut = outList.slice(0, Math.max(100, max));
   const mutual = new Set();
   for (const group of chunks(firstOut, 50)) {
     const j = await mw(host, { action: 'query', titles: group.join('|'), redirects: '1', prop: 'links', pltitles: canonical, pllimit: 'max' }).catch(() => null);
@@ -151,9 +160,11 @@ function layout(g) {
   const c = g.nodes[0];
   c.x = W / 2; c.y = H / 2; c.fixed = true;
   const n = g.nodes.length - 1;
+  const R0 = 140 + 9 * Math.sqrt(n); // more articles, a wider orbit
+  const orbit = (d) => R0 - Math.min(R0 * 0.55, 18 * Math.sqrt(d.count || 0)) - (d.rel === 'both' ? 20 : 0);
   g.nodes.slice(1).forEach((d, i) => {
     const a = (i / Math.max(1, n)) * Math.PI * 2;
-    const r = 200 - Math.min(110, 18 * Math.sqrt(d.count || 0));
+    const r = orbit(d);
     d.x = c.x + Math.cos(a) * r + (Math.random() - 0.5) * 10;
     d.y = c.y + Math.sin(a) * r + (Math.random() - 0.5) * 10;
     d.vx = d.vy = 0;
@@ -167,7 +178,7 @@ function layout(g) {
         const a = ns[i], b = ns[j];
         let dx = b.x - a.x, dy = b.y - a.y;
         let d2 = dx * dx + dy * dy || 0.01;
-        if (d2 > 90000) continue;
+        if (d2 > 4 * R0 * R0) continue;
         const f = ((1000 + 40 * ((a.r || 7) + (b.r || 7)) ** 1.5) / d2) * alpha;
         const d = Math.sqrt(d2);
         dx /= d; dy /= d;
@@ -177,7 +188,7 @@ function layout(g) {
     }
     for (const e of g.edges) {
       // The more a subject is mentioned, the closer it sits to the center.
-      const len = 200 - Math.min(110, 18 * Math.sqrt(e.b.count || 0)) - (e.rel === 'both' ? 20 : 0);
+      const len = orbit(e.b);
       const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
       const f = ((d - len) / d) * 0.05 * alpha;
@@ -191,6 +202,7 @@ function layout(g) {
     draw(g);
     alpha *= 0.985;
     if (alpha > 0.02) anim = requestAnimationFrame(tick);
+    else if (!viewMoved) fit(); // settle into view once the layout stops, unless you've moved it
   };
   anim = requestAnimationFrame(tick);
 }
@@ -204,43 +216,79 @@ function radius(d) {
 }
 const short = (t, n = 24) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
 
+const ABBR = { fa: 'FA', fl: 'FL', a: 'A', ga: 'GA', b: 'B', c: 'C', start: 'S', stub: 'St', list: 'L' };
+const LABELS_SHOWN = 24; // with more articles than this, only the most mentioned keep a label until hovered
+const svgEl = (tag, attrs = {}) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
+const relText = (d) => (d.rel === 'both' ? 'both ways' : d.rel === 'out' ? 'linked from here' : 'links here');
+
 function render(g) {
   const E = $('edges'), N = $('nodes');
   E.textContent = '';
   N.textContent = '';
   for (const e of g.edges) {
-    const l = document.createElementNS(NS, 'line');
-    l.setAttribute('class', `edge ${e.rel}`);
-    e.el = l;
-    E.appendChild(l);
+    e.el = svgEl('path', { class: `edge ${e.rel}` });
+    E.appendChild(e.el);
   }
+  for (const d of g.nodes) d.r = radius(d);
+  const labelled = new Set(g.nodes.slice(1).slice().sort((a, b) => b.r - a.r || (b.count ?? -1) - (a.count ?? -1)).slice(0, LABELS_SHOWN));
+  const allLabels = $('allLabels').checked;
   for (const d of g.nodes) {
-    const gEl = document.createElementNS(NS, 'g');
-    gEl.setAttribute('class', `node ${d.rel === 'center' ? 'center' : ''}`);
-    const c = document.createElementNS(NS, 'circle');
-    d.r = radius(d);
-    c.setAttribute('r', d.r);
-    c.setAttribute('fill', color(d.score));
-    const t = document.createElementNS(NS, 'text');
-    t.setAttribute('text-anchor', 'middle');
-    t.setAttribute('dy', d.r + 13);
-    t.textContent = short(d.id, d.rel === 'center' ? 34 : 22);
-    gEl.append(c, t);
+    const center = d.rel === 'center';
+    const gEl = svgEl('g', { class: `node${center ? ' center' : ''}${!center && !allLabels && !labelled.has(d) ? ' minor' : ''}` });
+    const col = color(d.score);
+    if (center) gEl.appendChild(svgEl('circle', { class: 'halo', r: d.r + 6 }));
+    gEl.appendChild(svgEl('circle', { class: 'ring', r: d.r, fill: col, 'fill-opacity': center ? 1 : 0.28, stroke: col }));
+    const ab = ABBR[d.cls];
+    if (ab && d.r >= 9 && !center) {
+      const a = svgEl('text', { class: 'abbr', 'text-anchor': 'middle', dy: '0.35em' });
+      a.textContent = ab;
+      gEl.appendChild(a);
+    }
+    const t = svgEl('text', { class: 'lbl', 'text-anchor': 'middle', dy: d.r + 13 });
+    t.textContent = short(d.id, center ? 34 : 22);
+    gEl.appendChild(t);
     d.el = gEl;
     wireNode(d, g);
     N.appendChild(gEl);
   }
   const list = $('list');
-  list.innerHTML = g.nodes.slice(1).slice().sort((a, b) => (b.count ?? -1) - (a.count ?? -1)).map((d) => `<li><a href="#" data-t="${esc(d.id)}">${esc(d.id)}</a> <span class="muted small">${d.rel === 'both' ? 'both ways' : d.rel === 'out' ? 'linked from here' : 'links here'}${d.count != null ? ` · ${d.count}×` : ''}${d.cls ? ' · ' + d.cls.toUpperCase() + '-class' : ''}</span></li>`).join('');
+  list.innerHTML = g.nodes.slice(1).slice().sort((a, b) => (b.count ?? -1) - (a.count ?? -1)).map((d) => `<li><span class="sw" style="background:${color(d.score)}"></span><a href="#" data-t="${esc(d.id)}" title="${esc(d.id)}">${esc(d.id)}</a> <span class="muted small m">${relText(d)}${d.count != null ? ` · ${d.count}×` : ''}${d.cls ? ' · ' + d.cls.toUpperCase() : ''}</span></li>`).join('');
   list.querySelectorAll('a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); go(a.dataset.t); }));
+  const c = g.totals;
+  const chip = (v, txt) => `<span class="chip">${v ? `<i style="background:${v}"></i>` : ''}${txt}</span>`;
+  $('chips').innerHTML = chip('var(--out)', `${c.out} out`) + chip('var(--in)', `${c.in}${c.in >= 500 ? '+' : ''} in`) + chip('var(--both)', `${c.mutual} both ways`) + chip('', `showing ${g.nodes.length - 1}`);
+  applyFind();
 }
 
+// Edges bend slightly so lines that run side by side stay apart.
 function draw(g) {
   for (const e of g.edges) {
-    e.el.setAttribute('x1', e.a.x); e.el.setAttribute('y1', e.a.y);
-    e.el.setAttribute('x2', e.b.x); e.el.setAttribute('y2', e.b.y);
+    const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
+    const mx = (e.a.x + e.b.x) / 2 - dy * 0.12, my = (e.a.y + e.b.y) / 2 + dx * 0.12;
+    e.el.setAttribute('d', `M${e.a.x},${e.a.y}Q${mx},${my} ${e.b.x},${e.b.y}`);
   }
   for (const d of g.nodes) d.el.setAttribute('transform', `translate(${d.x},${d.y})`);
+}
+
+// Highlights articles whose title contains the search text.
+function applyFind() {
+  if (!graph) return;
+  const q = $('find').value.trim().toLowerCase();
+  for (const d of graph.nodes) {
+    const hit = !!q && d.rel !== 'center' && d.id.toLowerCase().includes(q);
+    d.el.classList.toggle('hit', hit);
+    d.el.classList.toggle('dim', !!q && !hit && d.rel !== 'center');
+  }
+  for (const e of graph.edges) e.el.classList.toggle('dim', !!q && !e.b.el.classList.contains('hit'));
+}
+function zoomBy(f) {
+  viewMoved = true;
+  const W = svg.clientWidth / 2, H = svg.clientHeight / 2;
+  const k = Math.min(4, Math.max(0.2, view.k * f));
+  view.x = W - ((W - view.x) / view.k) * k;
+  view.y = H - ((H - view.y) / view.k) * k;
+  view.k = k;
+  applyView();
 }
 function applyView() { vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`); }
 
@@ -289,13 +337,15 @@ function wireNode(d, g) {
     tip.style.display = 'none';
     for (const n of g.nodes) n.el.classList.remove('dim');
     for (const e of g.edges) e.el.classList.remove('dim');
+    applyFind();
   });
 }
 function showTip(d, ev) {
   const rel = d.rel === 'center' ? 'This article' : d.rel === 'both' ? 'Links both ways' : d.rel === 'out' ? 'This article links to it' : 'It links to this article';
   const q = d.rel === 'center' && d.wc ? `WikiCheck: accuracy ${d.wc.accuracy}, reliability ${d.wc.reliability}` :
     d.cls ? `Wikipedia rating: ${d.cls.toUpperCase()}-class` : d.disambig ? 'Disambiguation page' : 'Not rated by Wikipedia editors';
-  tip.innerHTML = `<b>${esc(d.id)}</b>${d.desc ? `<div class="muted">${esc(d.desc)}</div>` : ''}<div>${esc(rel)}</div>${d.rel !== 'center' && d.count != null ? `<div>Mentioned <b>${d.count}</b> time${d.count === 1 ? '' : 's'} in this article</div>` : ''}<div class="muted">${esc(q)}</div>${d.rel !== 'center' ? '<div class="muted">Click to open</div>' : ''}`;
+  const badge = d.cls ? `<span class="badge" style="background:${color(d.score)}">${esc(d.cls.toUpperCase())}</span> ` : '';
+  tip.innerHTML = `<b class="t">${esc(d.id)}</b>${d.desc ? `<div class="muted">${esc(d.desc)}</div>` : ''}<div class="row">${esc(rel)}</div>${d.rel !== 'center' && d.count != null ? `<div class="row">Mentioned <b>${d.count}</b> time${d.count === 1 ? '' : 's'} in this article</div>` : ''}<div class="row">${badge}<span class="muted">${esc(q)}</span></div>${d.rel !== 'center' ? '<div class="row muted">Click to open</div>' : ''}`;
   const r = $('wrap').getBoundingClientRect();
   tip.style.display = 'block';
   tip.style.left = `${Math.min(r.width - 270, Math.max(4, ev.clientX - r.left + 12))}px`;
@@ -304,10 +354,11 @@ function showTip(d, ev) {
 
 let pan = null;
 svg.addEventListener('pointerdown', (ev) => { pan = { x: ev.clientX - view.x, y: ev.clientY - view.y }; svg.classList.add('panning'); svg.setPointerCapture(ev.pointerId); });
-svg.addEventListener('pointermove', (ev) => { if (pan) { view.x = ev.clientX - pan.x; view.y = ev.clientY - pan.y; applyView(); } });
+svg.addEventListener('pointermove', (ev) => { if (pan) { viewMoved = true; view.x = ev.clientX - pan.x; view.y = ev.clientY - pan.y; applyView(); } });
 svg.addEventListener('pointerup', () => { pan = null; svg.classList.remove('panning'); });
 svg.addEventListener('wheel', (ev) => {
   ev.preventDefault();
+  viewMoved = true;
   const r = svg.getBoundingClientRect();
   const mx = ev.clientX - r.left, my = ev.clientY - r.top;
   const k = Math.min(4, Math.max(0.2, view.k * Math.exp(-ev.deltaY * 0.0015)));
@@ -331,33 +382,30 @@ async function load(force = true) {
   const seq = ++loadSeq;
   if (!p) {
     $('title').textContent = '—';
-    msg.style.display = 'flex';
-    msg.textContent = 'Open a Wikipedia article to see its link map.';
-    $('edges').textContent = ''; $('nodes').textContent = '';
+    setMsg('Open a Wikipedia article to see its link map.');
+    $('edges').textContent = ''; $('nodes').textContent = ''; $('chips').textContent = '';
     graph = null;
     return;
   }
   current = { tabId: tab.id, ...p };
   $('title').textContent = p.title;
-  msg.style.display = 'flex';
-  msg.textContent = 'Loading links…';
+  setMsg('Loading links…', true);
   try {
-    const g = await cachedGraph(p.host, p.title, tab.id, +$('max').value, $('showOut').checked, $('showIn').checked);
+    const g = await cachedGraph(p.host, p.title, tab.id, maxArticles(), $('showOut').checked, $('showIn').checked);
     if (seq !== loadSeq) return;
     graph = g;
     $('title').textContent = g.center;
-    msg.style.display = g.nodes.length > 1 ? 'none' : 'flex';
-    if (g.nodes.length <= 1) msg.textContent = 'No linked articles found.';
+    setMsg(g.nodes.length > 1 ? '' : 'No linked articles found.');
     render(g);
     view = { x: 0, y: 0, k: 1 };
+    viewMoved = false;
     applyView();
     layout(g);
     setTimeout(fit, 900);
-    $('title').title = `${g.totals.out} links out, ${g.totals.in} links in, ${g.totals.mutual} both ways (showing ${g.nodes.length - 1})`;
+    $('title').title = g.center;
   } catch (e) {
     if (seq !== loadSeq) return;
-    msg.style.display = 'flex';
-    msg.textContent = `Could not load the map: ${e.message}`;
+    setMsg(`Could not load the map: ${e.message}`);
   }
 }
 
@@ -372,6 +420,30 @@ chrome.tabs.onUpdated.addListener((id, info, tab) => {
   }
 });
 chrome.windows?.onFocusChanged?.addListener(() => soon(300));
-['showOut', 'showIn', 'max'].forEach((id) => ($(id).onchange = () => load(true)));
+// How many articles to show (5-100), remembered in Chrome's sync storage with the other settings.
+let maxTimer = 0;
+function setMax(v, save) {
+  const n = clampMax(v);
+  $('max').value = $('maxRange').value = n;
+  if (!save) return;
+  chrome.storage.sync.set({ mapMax: n });
+  clearTimeout(maxTimer);
+  maxTimer = setTimeout(() => load(true), 450); // wait until the slider stops moving
+}
+$('maxRange').oninput = () => setMax($('maxRange').value, false);
+$('maxRange').onchange = () => setMax($('maxRange').value, true);
+$('max').onchange = () => setMax($('max').value, true);
+['showOut', 'showIn'].forEach((id) => ($(id).onchange = () => load(true)));
+$('allLabels').onchange = () => {
+  chrome.storage.sync.set({ mapAllLabels: $('allLabels').checked });
+  if (graph) { render(graph); draw(graph); }
+};
+$('find').oninput = applyFind;
 $('fit').onclick = fit;
-load();
+$('zin').onclick = () => zoomBy(1.25);
+$('zout').onclick = () => zoomBy(0.8);
+chrome.storage.sync.get({ mapMax: 32, mapAllLabels: false }, (s) => {
+  setMax(s.mapMax, false);
+  $('allLabels').checked = !!s.mapAllLabels;
+  load();
+});
