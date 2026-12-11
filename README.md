@@ -93,6 +93,7 @@ The model runs on your computer. Article and source text are never sent to Huggi
 - Article data comes from Wikipedia's and Wikimedia's public APIs.
 - Sources are downloaded only when you ask for a check. To find a readable copy, WikiCheck may also look the source up on the Internet Archive (Wayback Machine), OpenAlex or Europe PMC. No cookies are sent, so you're never signed in on those sites. The sites do see a visit from your IP address, as they would if you opened the link yourself.
 - Downloaded source text is saved only on your computer, for 30 days. **Forget saved checks** in the toolbar popup deletes it.
+- Full details: [privacy policy](PRIVACY.md).
 - The AI model is downloaded once from Hugging Face and runs on your computer. Article and source text are never sent anywhere.
 
 ## For developers

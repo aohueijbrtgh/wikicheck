@@ -1,0 +1,29 @@
+# WikiCheck privacy policy
+
+Last updated: 11 December 2026
+
+WikiCheck is a browser extension that helps you judge the trustworthiness of Wikipedia articles.
+
+## What WikiCheck does not do
+- It does not collect, store or sell personal information.
+- It has no developer server. Nothing you read or do is sent to the developer.
+- It does not use analytics, ads or tracking.
+
+## Network requests it makes
+All of these requests go straight from your browser to the site named, so, as with any web page you open, each of those sites sees your IP address. WikiCheck sends no cookies with them and adds nothing that identifies you.
+
+- Wikipedia and Wikimedia: when you open a Wikipedia article, WikiCheck requests public data about that article (edit history, quality ratings, links, talk page activity) from the article's Wikipedia site and from Wikimedia's Lift Wing service (api.wikimedia.org or inference.wikimedia.org). These are the same public APIs Wikipedia itself uses, Wikimedia sees your IP address as it does when you read Wikipedia, and Wikimedia's own privacy policy applies to them.
+- Cited sources (optional): only if you turn on source checks and click "✓ check" on a citation, WikiCheck downloads that cited web page to judge whether it backs the sentence. No cookies are sent. The cited site sees an ordinary visit from your IP address, as if you had opened the link. If that page can't be read, WikiCheck may also look the citation up on Europe PMC, OpenAlex (by DOI) and the Internet Archive's Wayback Machine (archive.org), sending only the citation's DOI, PubMed Central ID or URL. Those services also see your IP address. "Check all citations" does the same for every citation on the page you are reading.
+- On-device AI model (optional, with source checks): the first time you check a citation, WikiCheck downloads a small open-source AI model that compares the meaning of sentences (all-MiniLM-L6-v2, about 23 MB, Apache 2.0) from Hugging Face (which sees your IP address for that download) and keeps it in the browser cache. The model then runs entirely on your computer. Article text, sentences and sources are never sent to Hugging Face or anywhere else.
+
+## What it stores on your device
+- Your settings (mode, badge position, highlight options), in Chrome's sync storage. If you use Chrome Sync, Google copies these settings to your other devices; they contain nothing about what you read.
+- Recent article scores, for up to 30 minutes, in Chrome's session storage, which is cleared when the browser closes.
+- Source checks: the marks and summary for articles you checked (the 200 most recent articles), and the text of downloaded sources for 30 days, so reopening an article doesn't download them again. "Forget saved checks" in the toolbar popup deletes all of it. This stays on your computer and is never sent anywhere.
+- A cached copy of Wikipedia's public list of perennial sources, refreshed weekly.
+
+## Changes
+If this policy changes, the new version will be posted at this address with a new date.
+
+## Contact
+Questions or concerns: open an issue at https://github.com/aohueijbrtgh/wikicheck/issues
