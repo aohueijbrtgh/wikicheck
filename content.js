@@ -1,0 +1,523 @@
+// WikiCheck content script: reads article page signals, asks the background worker for scores,
+// and renders a badge next to the title (or in the top right corner) plus a details panel.
+(() => {
+  if (window.__wikicheckLoaded) return;
+  window.__wikicheckLoaded = true;
+
+  const body = document.body;
+  const params = new URLSearchParams(location.search);
+  const isArticle = body.classList.contains('ns-0') && body.classList.contains('action-view') &&
+    !body.classList.contains('page-Main_Page') && !params.has('diff');
+  if (!isArticle) return;
+
+  const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
+  const m = canonical.match(/\/wiki\/([^?#]+)/);
+  if (!m) return;
+  const title = decodeURIComponent(m[1]).replace(/_/g, ' ');
+  const oldid = params.get('oldid');
+  const isDark = () => {
+    const h = document.documentElement.classList;
+    return h.contains('skin-theme-clientpref-night') ||
+      (h.contains('skin-theme-clientpref-os') && matchMedia('(prefers-color-scheme: dark)').matches);
+  };
+
+  let lastResult = null;
+  let lastError = null;
+  const DEFAULTS = { mode: 'quick', position: 'title', recentDays: 7, highlights: true, flagged: true, sourceTypes: true, ageChips: true };
+  const VERSION = chrome.runtime.getManifest().version;
+  // Quick check: scores, suspected vandalism, recent edits and unreliable sources.
+  // Research: adds editor tags, source types, source age, disputes and talk page debates.
+  const quick = () => settings.mode !== 'research';
+  const revid = (() => {
+    for (const sc of document.querySelectorAll('script')) {
+      const m = sc.textContent.match(/"wgCurRevisionId":(\d+)/);
+      if (m) return m[1];
+    }
+    return null;
+  })();
+  let settings = { ...DEFAULTS };
+  let hlCounts = { sus: 0, recent: 0, flag: 0, src: 0 };
+  let domCache = null;
+  let srcResult = null;
+  let history = null; // { months, complete } once loaded
+  let historyState = 'idle';
+  let research = null; // source types, source ages, dispute tags (read from the page)
+  let talk = null; // talk page activity, once loaded
+  const contentRoot = () => document.querySelector('#mw-content-text .mw-parser-output');
+
+  function applyHighlights() {
+    if (!lastResult) return;
+    hlCounts = WikiCheckHL.apply(contentRoot(), lastResult, { enabled: settings.highlights, flagged: settings.flagged && !quick(), recent: true });
+    hlCounts.src = WikiCheckSources.mark(contentRoot(), settings.highlights ? srcResult : null, WikiCheckHL.registerMeta, { sentences: true });
+    applyResearch();
+    if (!panel.hidden) renderPanel();
+  }
+
+  // Re-read after highlights are drawn, since wrapping text in highlight marks moves text nodes.
+  function applyResearch() {
+    WikiCheckResearch.applyAgeChips(null, false);
+    research = WikiCheckResearch.analyze(contentRoot());
+    WikiCheckResearch.applyTypes(research, settings.sourceTypes && settings.highlights && !quick());
+    WikiCheckResearch.applyAgeChips(research, settings.ageChips && !quick());
+    if (lastResult) renderBadge(); // dispute chip depends on the research data
+  }
+
+  function loadTalk() {
+    chrome.runtime.sendMessage({ type: 'talk', payload: { host: location.hostname, title } }, (res) => {
+      talk = chrome.runtime.lastError || !res || !res.ok ? { error: true } : res.talk;
+      renderBadge();
+      if (!panel.hidden) renderPanel();
+    });
+  }
+
+  // Article links in reading order (first appearance), leaving out navboxes, references and hatnotes,
+  // with how often each linked subject is mentioned in the article (by title or by any link text used for it).
+  const LINK_SKIP = '.navbox, .reflist, ol.references, .hatnote, .metadata, .sistersitebox, .authority-control, .mw-editsection, .catlinks, .portalbox, .noprint';
+  function bodyLinks() {
+    const root = contentRoot();
+    if (!root) return [];
+    const byTitle = new Map();
+    for (const a of root.querySelectorAll('a[href^="/wiki/"]')) {
+      if (a.closest(LINK_SKIP)) continue;
+      const m = a.getAttribute('href').match(/^\/wiki\/([^#?]+)/);
+      if (!m) continue;
+      const t = decodeURIComponent(m[1]).replace(/_/g, ' ');
+      if (/^[^:]+:/.test(t) && !/^[^:]+: /.test(t)) continue; // namespaces like File:, Help:, Category:
+      if (t === title) continue;
+      let e = byTitle.get(t);
+      if (!e) { e = { t, links: 0, aliases: new Set() }; byTitle.set(t, e); }
+      e.links++;
+      const txt = (a.textContent || '').trim();
+      if (txt.length >= 2 && txt.length <= 60) e.aliases.add(txt);
+    }
+    const out = [...byTitle.values()].slice(0, 400);
+    for (const e of out) e.count = Math.max(e.links, mentions([e.t, ...e.aliases]));
+    return out.map((e) => ({ t: e.t, count: e.count, links: e.links }));
+  }
+
+  // Counts phrases with a table of every 1- to 5-word sequence in the article text, built once.
+  let ngramCache = null;
+  const normWords = (x) => x.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
+  function ngrams() {
+    if (ngramCache) return ngramCache;
+    const root = contentRoot();
+    const parts = [];
+    if (root) {
+      for (const el of root.querySelectorAll('p, li, dd, td, th, figcaption, blockquote')) {
+        if (el.closest(LINK_SKIP)) continue;
+        if (el.querySelector('p, li, dd, td, th')) continue; // count each piece of text once
+        parts.push(el.textContent);
+      }
+    }
+    const words = normWords(parts.join(' \n '));
+    const map = new Map();
+    for (let i = 0; i < words.length; i++) {
+      let k = '';
+      for (let n = 0; n < 5 && i + n < words.length; n++) {
+        k = n ? k + ' ' + words[i + n] : words[i];
+        map.set(k, (map.get(k) || 0) + 1);
+      }
+    }
+    ngramCache = map;
+    return map;
+  }
+  function mentions(terms) {
+    const map = ngrams();
+    let best = 0;
+    const seen = new Set();
+    for (const raw of terms) {
+      for (const variant of [raw, raw.replace(/\s*\([^)]*\)\s*$/, '')]) {
+        const w = normWords(variant);
+        if (!w.length || w.length > 5) continue;
+        const k = w.join(' ');
+        if (seen.has(k)) continue;
+        seen.add(k);
+        if (k.length < 3) continue;
+        best = Math.max(best, (map.get(k) || 0) + (/s$/.test(k) ? 0 : map.get(k + 's') || 0)); // plural too
+      }
+    }
+    return best;
+  }
+
+  // ---------- page signals ----------
+  const domSignals = () => globalThis.WikiCheckDomSignals(document.querySelector('#mw-content-text .mw-parser-output'));
+
+  // ---------- UI ----------
+  const host = document.createElement('span');
+  host.id = 'wikicheck-host';
+  host.dataset.ext = chrome.runtime.id; // lets the test page be found during development
+  const shadow = host.attachShadow({ mode: 'open' });
+  shadow.innerHTML = `<style>${globalThis.WIKICHECK_CSS}</style>
+    <button class="badge loading" part="badge" title="WikiCheck: click for details">
+      <span class="chip"><span class="dot"></span><span class="lbl">Accuracy</span><b class="acc">…</b></span>
+      <span class="chip"><span class="dot"></span><span class="lbl">Reliability</span><b class="rel">…</b></span>
+      <span class="alert" hidden></span>
+      <span class="srcchip" hidden></span>
+      <span class="srcchip dispchip" hidden></span>
+    </button>
+    <button class="mapbtn modebtn" title="Switch between Quick check and Research"></button>
+    <button class="mapbtn" title="Open the link map in Chrome's side panel">🗺 Map</button>
+    <div class="panel" hidden></div>`;
+  const badge = shadow.querySelector('.badge');
+  const panel = shadow.querySelector('.panel');
+
+  function place() {
+    host.classList.toggle('dark', isDark());
+    shadow.host.dataset.pos = settings.position;
+    if (settings.position === 'corner') {
+      document.body.appendChild(host);
+    } else {
+      const h1 = document.querySelector('#firstHeading');
+      if (h1) h1.appendChild(host); else document.body.appendChild(host);
+    }
+    shadow.querySelector('.badge').classList.toggle('corner', settings.position === 'corner' || !document.querySelector('#firstHeading'));
+    panel.classList.toggle('corner', settings.position === 'corner');
+  }
+
+  badge.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) { renderPanel(); loadHistory(); }
+  });
+  const modeBtn = shadow.querySelector('.modebtn');
+  function renderModeBtn() {
+    modeBtn.textContent = quick() ? '⚡ Quick check' : '🔬 Research';
+    modeBtn.classList.toggle('research', !quick());
+    modeBtn.title = quick() ? 'Quick check: vandalism, recent edits and unreliable sources. Click for Research mode (adds source types, source age, editor tags and disputes).'
+      : 'Research: everything. Click for Quick check (vandalism, recent edits and unreliable sources).';
+  }
+  modeBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    chrome.storage.sync.set({ mode: quick() ? 'research' : 'quick' });
+  });
+  shadow.querySelector('.mapbtn:not(.modebtn)').addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    chrome.runtime.sendMessage({ type: 'openMap' });
+  });
+  document.addEventListener('click', (e) => { if (!e.composedPath().includes(host)) panel.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') panel.hidden = true; });
+
+  const tone = (s) => (s >= 75 ? 'good' : s >= 50 ? 'mid' : 'bad');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ago = (ts) => {
+    const s = (Date.now() - Date.parse(ts)) / 1000;
+    if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    return `${Math.round(s / 86400)} d ago`;
+  };
+
+  function renderBadge() {
+    badge.classList.remove('loading');
+    const chips = badge.querySelectorAll('.chip');
+    const alert = badge.querySelector('.alert');
+    if (lastError) {
+      chips.forEach((c) => (c.hidden = true));
+      alert.hidden = false;
+      alert.className = 'alert err';
+      alert.textContent = 'WikiCheck: unavailable';
+      return;
+    }
+    const r = lastResult;
+    chips.forEach((c) => (c.hidden = false));
+    chips[0].className = `chip ${tone(r.accuracy)}`;
+    chips[0].querySelector('b').textContent = r.accuracy;
+    chips[1].className = `chip ${tone(r.reliability)}`;
+    chips[1].querySelector('b').textContent = r.reliability;
+    if (r.status.short) {
+      alert.hidden = false;
+      alert.className = `alert ${r.status.level}`;
+      alert.textContent = r.status.short;
+    } else alert.hidden = true;
+    const sc = badge.querySelector('.srcchip');
+    const nBad = srcResult ? srcResult.bad : 0;
+    sc.hidden = !nBad;
+    sc.textContent = `⚠ ${nBad} unreliable source${nBad === 1 ? '' : 's'}`;
+    const dc = badge.querySelector('.dispchip');
+    const strong = research ? research.disputes.banners.filter((b) => b.strong).length : 0;
+    const factTalk = talk && !talk.error ? talk.factThreads : 0;
+    const bits = [];
+    if (strong) bits.push(`⚑ ${strong === 1 ? 'Disputed' : strong + ' dispute tags'}`);
+    if (factTalk) bits.push(`💬 ${factTalk} talk debate${factTalk === 1 ? '' : 's'}`);
+    dc.hidden = !bits.length;
+    dc.textContent = bits.join(' · ');
+  }
+
+  function rows(list) {
+    return list.map((x) => `<tr><td>${esc(x.label)}</td><td class="v">${esc(x.value)}</td>
+      <td class="s">${x.score == null ? '' : `<span class="pill ${tone(x.score)}">${x.score}</span>`}</td></tr>`).join('');
+  }
+
+  function renderPanel() {
+    if (lastError) {
+      panel.innerHTML = `<div class="hd"><b>WikiCheck</b></div><p class="muted">Could not score this page: ${esc(lastError)}</p>
+        <button class="btn refresh">Try again</button>`;
+      panel.querySelector('.refresh').onclick = () => run(true);
+      return;
+    }
+    if (!lastResult) { panel.innerHTML = '<p class="muted">Checking this article…</p>'; return; }
+    const r = lastResult;
+    const edits = r.recentEdits.length
+      ? r.recentEdits.map((e) => `<li class="${e.suspicious ? 'sus' : e.watch ? 'watch' : ''}">
+          <div><b>${esc(e.user || 'hidden')}</b>${e.anon ? ' <span class="tag">anon/temp</span>' : e.editCount != null ? ` <span class="tag">${e.editCount.toLocaleString()} edits</span>` : ''}
+          <span class="muted">· ${ago(e.timestamp)}${e.sizeDelta != null ? ` · ${e.sizeDelta > 0 ? '+' : ''}${e.sizeDelta} bytes` : ''}</span></div>
+          <div class="muted small">${esc(e.comment || '(no edit summary)')}</div>
+          <div class="small">Revert risk: ${e.revertRisk == null ? 'n/a' : `<b class="${(e.revertRiskAdj ?? e.revertRisk) >= 0.75 ? 'badtxt' : ''}">${Math.round(e.revertRisk * 100)}%</b>${e.revertRiskAdj != null && Math.round(e.revertRiskAdj * 100) !== Math.round(e.revertRisk * 100) ? ` <span class="muted">(${Math.round(e.revertRiskAdj * 100)}% after editor experience)</span>` : ''}`}
+          ${e.flags.length ? ` · <span class="badtxt">${esc(e.flags.join(', '))}</span>` : ''}
+          ${e.url ? ` · <a href="${esc(e.url)}" target="_blank">view diff</a>` : ''}</div></li>`).join('')
+      : '<li class="muted">None. The newest edit was made or reviewed by an experienced editor.</li>';
+    panel.innerHTML = `
+      <div class="hd"><b>WikiCheck</b><span class="muted small">${esc(r.title)}</span></div>
+      <div class="modes" role="radiogroup" aria-label="Mode">
+        <button class="mode ${quick() ? 'on' : ''}" data-mode="quick" role="radio" aria-checked="${quick()}">Quick check</button>
+        <button class="mode ${quick() ? '' : 'on'}" data-mode="research" role="radio" aria-checked="${!quick()}">Research</button>
+      </div>
+      <div class="status ${r.status.level}">${esc(r.status.text)}</div>
+      ${r.lastGood ? `<div class="lastgood">
+        <div><b>Last good version</b> <span class="muted small">${r.lastGood.timestamp ? ago(r.lastGood.timestamp) : ''} · before the newest ${r.lastGood.skipped} edit${r.lastGood.skipped > 1 ? 's' : ''}</span></div>
+        <div class="lg-btns"><a class="btn primary" href="${esc(r.lastGood.viewUrl)}">Open last good version</a>
+        <a class="btn" href="${esc(r.lastGood.compareUrl)}" target="_blank">See what changed since</a></div></div>` : ''}
+      <div class="scores">
+        <div class="score ${tone(r.accuracy)}"><div class="num">${r.accuracy}</div><div>Accuracy</div></div>
+        <div class="score ${tone(r.reliability)}"><div class="num">${r.reliability}</div><div>Reliability</div></div>
+      </div>
+      ${r.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('')}
+      <div class="legend">
+        <label class="toggle"><input type="checkbox" class="hl-toggle" ${settings.highlights ? 'checked' : ''}> Highlight text in the article</label>
+        <div class="keys">
+          <button class="key sus" data-kind="sus" ${hlCounts.sus ? '' : 'disabled'}><span class="sw"></span>Possibly vandalized <b>${hlCounts.sus}</b></button>
+${`<button class="key recent" data-kind="recent" ${hlCounts.recent ? '' : 'disabled'}><span class="sw"></span>Edited in last ${settings.recentDays > 0 ? (settings.recentDays === 1 ? '24 h' : settings.recentDays + ' days') : '(off)'} <b>${hlCounts.recent}</b></button>`}
+${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? '' : 'disabled'}><span class="sw"></span>Tagged by editors <b>${hlCounts.flag}</b></button>`}
+          <button class="key src" data-kind="src" ${hlCounts.src ? '' : 'disabled'}><span class="sw"></span>Unreliable sources <b>${srcResult ? srcResult.bad : 0}</b></button>
+        </div>
+        ${settings.highlights && !hlCounts.sus && !hlCounts.recent && !hlCounts.flag ? `<div class="note">Nothing to highlight here. ${oldid ? 'You are viewing an old revision, so recent edits are not highlighted.' : r.windowEdits ? `${r.windowEdits} recent edit${r.windowEdits > 1 ? 's' : ''} only changed references, links or formatting, which can't be shown in the text.` : `No edits in the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}. You can widen the window in the toolbar popup.`}</div>` : ''}
+        ${r.windowCapped ? `<div class="muted small">This article had ${r.windowEdits} edits in the window; the newest 60 are highlighted.</div>` : ''}
+        ${r.windowShort ? `<div class="muted small">This article is so busy that its last 200 edits don't reach back the full ${settings.recentDays} days, so older edits in the window aren't shown.</div>` : ''}
+        <div class="muted small">Click a color to jump to the next one. Hover a highlight to see what changed and who did it; Alt+click opens the diff.</div>
+        <div class="checkall">
+          <button class="btn ca-btn">${WikiCheckVerify.isRunning() ? 'Stop checking' : '✓ Check all citations'}</button>
+          <span class="muted small ca-status">${checkStatus()}</span>
+        </div>
+        <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> passage found, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not found, <b class="vb u">?</b> couldn't read.</div>
+      </div>
+      ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits and unreliable sources. Switch to <b>Research</b> for editor tags, source types, source age, disputes and talk page debates.</p>` : renderResearch()}
+      <details><summary>Accuracy breakdown <span class="q">how is this computed?</span></summary>
+        <p class="explain">${esc(r.explain.accuracy)}</p><table>${rows(r.accuracyBreakdown)}</table></details>
+      <details><summary>Reliability breakdown <span class="q">how is this computed?</span></summary>
+        <p class="explain">${esc(r.explain.reliability)}</p><table>${rows(r.reliabilityBreakdown)}</table></details>
+      <details class="hist" open><summary>Stability history <span class="q">last 12 months</span></summary>
+        <div class="histbody">${renderHistory()}</div></details>
+      <details ${r.status.level === 'bad' ? 'open' : ''}><summary>Unreviewed recent edits (${r.recentEdits.length})</summary>
+        <p class="explain">${esc(r.explain.status)}</p><ul class="edits">${edits}</ul></details>
+      <div class="ft">
+        <a href="${esc(r.historyUrl)}" target="_blank">Page history</a>
+        ${r.lastEdit.url ? `<a href="${esc(r.lastEdit.url)}" target="_blank">Last edit (${ago(r.lastEdit.timestamp)})</a>` : ''}
+        <button class="btn refresh">Refresh</button>
+      </div>
+      <div class="ver muted small">WikiCheck ${esc(VERSION)}${r.cached ? ' · saved result from the last few minutes' : ''}</div>`;
+    panel.querySelector('.refresh').onclick = () => run(true);
+    panel.querySelector('.ca-btn').onclick = (e) => {
+      e.stopPropagation();
+      if (WikiCheckVerify.isRunning()) { WikiCheckVerify.stopAll(); return; }
+      lastCheck = { done: 0, total: WikiCheckVerify.total() };
+      WikiCheckVerify.checkAll((c) => {
+        lastCheck = c;
+        const st = panel.querySelector('.ca-status');
+        if (st) st.textContent = checkStatus();
+        const b = panel.querySelector('.ca-btn');
+        if (b) b.textContent = c.finished ? '✓ Check all citations' : 'Stop checking';
+        if (c.needPermission) { chrome.runtime.sendMessage({ type: 'grantSources' }); }
+      });
+      renderPanel();
+    };
+    panel.querySelectorAll('.mode').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); chrome.storage.sync.set({ mode: b.dataset.mode }); }));
+    panel.querySelector('.hl-toggle').onchange = (e) => chrome.storage.sync.set({ highlights: e.target.checked });
+    panel.querySelectorAll('.key').forEach((b) => (b.onclick = () => WikiCheckHL.next(b.dataset.kind)));
+    panel.querySelector('details.hist').addEventListener('toggle', (e) => { if (e.target.open) loadHistory(); });
+    wireChart();
+    const st = panel.querySelector('.types-toggle');
+    if (st) st.onchange = (e) => chrome.storage.sync.set({ sourceTypes: e.target.checked });
+    const ag = panel.querySelector('.age-toggle');
+    if (ag) ag.onchange = (e) => chrome.storage.sync.set({ ageChips: e.target.checked });
+  }
+
+  // ---------- check all citations ----------
+  let lastCheck = null;
+  function checkStatus() {
+    const c = lastCheck;
+    if (!c) return `${WikiCheckVerify.total()} citations. Downloads each cited source once; can take a minute.`;
+    if (c.needPermission) return 'Allow source checks in the tab that just opened, then try again.';
+    const parts = `✓ ${c.good || 0} matched · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not found · ? ${c.unk || 0} can't be read`;
+    const why = Object.entries(c.why || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ');
+    const tail = c.finished && why ? `. Can't read (not counted as wrong): ${why}.` : '';
+    return c.finished ? `Done: ${parts}${tail}` : `Checking ${c.done} of ${c.total}… ${parts}`;
+  }
+
+  // ---------- research section: disputes, source types, source age ----------
+  function renderResearch() {
+    if (!research) return '';
+    const d = research.disputes;
+    const inline = Object.entries(d.inline).sort((a, b) => b[1] - a[1]);
+    const anyDispute = d.banners.length || inline.length || (talk && talk.factThreads);
+    let talkHtml;
+    if (!talk) talkHtml = '<p class="muted small">Loading talk page activity…</p>';
+    else if (talk.error) talkHtml = '<p class="muted small">Could not load the talk page.</p>';
+    else if (!talk.exists) talkHtml = '<p class="muted small">This article has no talk page yet.</p>';
+    else talkHtml = `<p class="small">Talk page: <b>${talk.edits}</b> edit${talk.edits === 1 ? '' : 's'} by <b>${talk.editors}</b> ${talk.editors === 1 ? 'person' : 'people'} in the last 30 days. <a href="${esc(talk.url)}" target="_blank">Open talk page</a></p>
+      ${talk.threads.length ? `<ul class="talk">${talk.threads.map((t) => `<li${t.fact ? ' class="fact"' : ''}><a href="${esc(t.url)}" target="_blank">${esc(t.name)}</a> <span class="muted small">${t.edits} edit${t.edits === 1 ? '' : 's'}, ${t.users} ${t.users === 1 ? 'person' : 'people'}, ${ago(t.last)}${t.fact ? ' · about facts or sources' : ''}</span></li>`).join('')}</ul>` : ''}`;
+    const tc = research.typeCounts;
+    const total = Object.values(tc).reduce((a, b) => a + b, 0) || 1;
+    const order = ['journal', 'book', 'news', 'web', 'other', 'none'];
+    const T = WikiCheckResearch.TYPES;
+    const bar = order.filter((k) => tc[k]).map((k) => `<span class="seg t-${k}" style="flex:${tc[k]}" title="${esc(T[k].label)}: ${tc[k]}"></span>`).join('');
+    const legend = order.filter((k) => tc[k]).map((k) => `<span class="tk"><span class="sw t-${k}"></span>${esc(T[k].short)} <b>${Math.round((tc[k] / total) * 100)}%</b></span>`).join('');
+    const thisYear = new Date().getFullYear();
+    const secRows = research.sections.filter((x) => x.n >= 2).map((x) => `<tr${x.old ? ' class="old"' : ''}><td>${esc(x.name)}</td><td class="v">${x.median}</td><td class="v">${x.newest}</td><td class="v">${x.n}</td></tr>`).join('');
+    return `<details class="research" ${anyDispute ? 'open' : ''}><summary>Disputes ${d.banners.length || (talk && talk.factThreads) ? `<span class="pill bad">${d.banners.length + (talk && talk.factThreads ? talk.factThreads : 0)}</span>` : ''}</summary>
+        ${d.banners.length ? `<ul class="disp">${d.banners.map((b) => `<li class="${b.strong ? 'strong' : ''}">${esc(b.text)}${b.section ? ` <span class="muted small">(section: ${esc(b.section)})</span>` : ' <span class="muted small">(whole article)</span>'}</li>`).join('')}</ul>` : '<p class="muted small">No dispute or neutrality tags on the article.</p>'}
+        ${inline.length ? `<p class="small">Inline tags: ${inline.map(([k, n]) => `<b>${esc(k)}</b> ×${n}`).join(', ')}</p>` : ''}
+        ${talkHtml}
+      </details>
+      <details class="research" open><summary>What backs each claim <span class="q">source types</span></summary>
+        <div class="typebar">${bar}</div><div class="typekeys">${legend}</div>
+        <label class="toggle"><input type="checkbox" class="types-toggle" ${settings.sourceTypes ? 'checked' : ''}> Highlight each sentence in its source type's color</label>
+        <p class="muted small">Sorted by the citation's own type: journal, book, news, website. "Uncited" counts body sentences after the last citation in a paragraph (the intro is skipped, as it summarizes cited material). The source type says nothing about whether that particular source is good.</p>
+      </details>
+      <details class="research"><summary>Source age <span class="q">${research.medianYear ? `median ${research.medianYear}` : 'no dates found'}</span></summary>
+        ${research.datedRefs ? `<p class="small">${research.datedRefs} sources have a publication year. Half are from <b>${research.medianYear}</b> or earlier; the newest is from ${research.newestYear}.</p>` : ''}
+        ${secRows ? `<table class="ages"><tr><th>Section</th><th>Median</th><th>Newest</th><th>Sources</th></tr>${secRows}</table>` : ''}
+        <label class="toggle"><input type="checkbox" class="age-toggle" ${settings.ageChips ? 'checked' : ''}> Warn at section headings when sources are old (half from ${thisYear - 20} or earlier, or nothing newer than ${thisYear - 15})</label>
+        <p class="muted small">Old sources are fine for history, but for science, medicine or current events check for newer research.</p>
+      </details>`;
+  }
+
+  // ---------- stability history chart ----------
+  function loadHistory() {
+    if (historyState === 'loading' || historyState === 'done') return;
+    historyState = 'loading';
+    renderPanel();
+    chrome.runtime.sendMessage({ type: 'history', payload: { host: location.hostname, title } }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) historyState = 'error';
+      else { history = res.history; historyState = 'done'; }
+      if (!panel.hidden) renderPanel();
+    });
+  }
+
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthName = (key, long) => { const [y, mm] = key.split('-'); return `${MONTHS[+mm - 1]}${long ? ' ' + y : ''}`; };
+
+  function renderHistory() {
+    if (historyState === 'idle' || historyState === 'loading') return '<p class="muted small">Loading edit history…</p>';
+    if (historyState === 'error' || !history) return '<p class="muted small">Could not load the edit history.</p>';
+    const W = 352, H = 118, top = 14, bottom = 20, left = 24, right = 4;
+    const ph = H - top - bottom;
+    const n = history.months.length;
+    const slot = (W - left - right) / n;
+    const bw = Math.min(20, slot - 4);
+    const y = (v) => top + ph - (v / 100) * ph;
+    let marks = '';
+    history.months.forEach((m, i) => {
+      const cx = left + slot * i + slot / 2;
+      const x = cx - bw / 2;
+      if (m.score == null) {
+        marks += `<rect x="${x}" y="${y(0) - 2}" width="${bw}" height="2" rx="1" class="empty"/>`;
+      } else {
+        const h = Math.max(3, y(0) - y(m.score));
+        const r = Math.min(4, bw / 2, h);
+        const yt = y(0) - h;
+        marks += `<path class="bar ${m.partial ? 'partial' : ''}" d="M${x},${y(0)} V${yt + r} Q${x},${yt} ${x + r},${yt} H${x + bw - r} Q${x + bw},${yt} ${x + bw},${yt + r} V${y(0)} Z"/>`;
+      }
+      if (i % 2 === 0 || i === n - 1) marks += `<text x="${cx}" y="${H - 6}" class="ax" text-anchor="middle">${monthName(m.key)}</text>`;
+      marks += `<rect class="hit" data-i="${i}" x="${left + slot * i}" y="${top}" width="${slot}" height="${ph}"/>`;
+    });
+    const grid = [0, 50, 100].map((v) => `<line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? 'base' : 'grid'}"/><text x="${left - 4}" y="${y(v) + 3}" class="ax" text-anchor="end">${v}</text>`).join('');
+    const scored = history.months.filter((m) => m.score != null);
+    const avg = scored.length ? Math.round(scored.reduce((a, m) => a + m.score, 0) / scored.length) : null;
+    const worst = scored.reduce((w, m) => (!w || m.score < w.score ? m : w), null);
+    const summary = avg == null ? 'No edits in the last 12 months.'
+      : `Average ${avg}. Lowest: ${monthName(worst.key, true)} (${worst.score}).`;
+    return `<div class="chart-title">Monthly stability score (share of edits that were not reverted)</div>
+      <div class="chart"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Monthly stability score for the last 12 months. ${esc(summary)}">${grid}${marks}</svg>
+      <div class="ctip" hidden></div></div>
+      <div class="muted small">${esc(summary)}${history.complete ? '' : ' Older months are incomplete because the page is edited very often.'}</div>`;
+  }
+
+  function wireChart() {
+    const chart = panel.querySelector('.chart');
+    if (!chart || !history) return;
+    const tipEl = chart.querySelector('.ctip');
+    chart.querySelectorAll('.hit').forEach((h) => {
+      h.addEventListener('mouseenter', () => {
+        const m = history.months[+h.dataset.i];
+        tipEl.innerHTML = `<b>${esc(monthName(m.key, true))}</b><br>${m.score == null ? 'No edits' : `Stability ${m.score}<br>${m.edits} edit${m.edits === 1 ? '' : 's'}, ${m.reverted} reverted`}${m.partial ? '<br><i>partial data</i>' : ''}`;
+        tipEl.hidden = false;
+        const box = chart.getBoundingClientRect();
+        const hb = h.getBoundingClientRect();
+        const xMid = hb.left - box.left + hb.width / 2;
+        tipEl.style.left = `${Math.min(Math.max(0, xMid - 60), box.width - 124)}px`;
+        h.classList.add('on');
+      });
+      h.addEventListener('mouseleave', () => { tipEl.hidden = true; h.classList.remove('on'); });
+    });
+  }
+
+  function getRSP() {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type: 'rsp' }, (res) => resolve(chrome.runtime.lastError || !res || !res.ok ? null : res.rsp));
+    });
+  }
+
+  let runStart = 0;
+  async function run(force = false) {
+    runStart = performance.now();
+    lastError = null;
+    badge.classList.add('loading');
+    if (!panel.hidden) renderPanel();
+    if (!domCache) {
+      loadTalk();
+      domCache = domSignals(); // measure before highlights change the DOM
+      const rsp = await getRSP();
+      if (rsp) {
+        srcResult = WikiCheckSources.check(contentRoot(), rsp);
+        const { checked, good, bad, deprecated } = srcResult;
+        domCache.sources = { checked, good, bad, deprecated };
+      }
+    }
+    chrome.runtime.sendMessage({ type: 'analyze', payload: { host: location.hostname, title, oldid, revid, dom: domCache, force, recentDays: settings.recentDays } }, (res) => {
+      if (chrome.runtime.lastError || !res) lastError = chrome.runtime.lastError?.message || 'No response';
+      else if (!res.ok) lastError = res.error;
+      else lastResult = res.result;
+      host.dataset.perf = JSON.stringify({ badgeMs: Math.round(performance.now()), ...(lastResult?.perf || {}), cached: !!lastResult?.cached });
+      if (lastError === 'Not an article') { host.remove(); return; }
+      renderBadge();
+      const h0 = performance.now();
+      if (lastResult) applyHighlights();
+      host.dataset.perf = JSON.stringify({ ...JSON.parse(host.dataset.perf), highlightMs: Math.round(performance.now() - h0), startMs: Math.round(runStart) });
+      if (!panel.hidden) renderPanel();
+    });
+  }
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (msg?.type === 'getResult') sendResponse({ result: lastResult, error: lastError, title });
+    if (msg?.type === 'refresh') { run(true); sendResponse({ ok: true }); }
+    if (msg?.type === 'countMentions') sendResponse({ counts: (msg.titles || []).map((t) => mentions([t])) });
+    if (msg?.type === 'getLinks') sendResponse({ title, links: bodyLinks(), score: lastResult ? { accuracy: lastResult.accuracy, reliability: lastResult.reliability } : null });
+  });
+
+  // Follow Wikipedia's light/dark switch live.
+  new MutationObserver(() => host.classList.toggle('dark', isDark()))
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => host.classList.toggle('dark', isDark()));
+
+  chrome.storage.sync.get(null, (s) => { settings = { ...DEFAULTS, ...s }; renderModeBtn(); place(); run(); });
+  chrome.storage.onChanged.addListener((ch) => {
+    for (const k of Object.keys(ch)) if (k in DEFAULTS) settings[k] = ch[k].newValue;
+    if (ch.position) place();
+    if (ch.recentDays) run();
+    else if (ch.highlights || ch.flagged) applyHighlights();
+    else if (ch.mode) { renderModeBtn(); applyHighlights(); }
+    else if (ch.sourceTypes || ch.ageChips) { applyResearch(); if (!panel.hidden) renderPanel(); }
+  });
+})();

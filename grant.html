@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>WikiCheck: enable source checks</title>
+<style>
+  body { max-width: 520px; margin: 60px auto; padding: 0 20px; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #202122; }
+  h1 { font-size: 20px; }
+  button { font: inherit; font-weight: 700; padding: 8px 18px; border-radius: 6px; border: 0; background: #36c; color: #fff; cursor: pointer; }
+  .muted { color: #54595d; font-size: 13px; }
+  #msg { margin-top: 14px; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { body { background: #1f2023; color: #eaecf0; } .muted { color: #a2a9b1; } }
+</style></head>
+<body>
+  <h1>Enable source checks</h1>
+  <p>To check whether a cited page backs up a sentence, WikiCheck has to download that page. Cited pages can be on any website, so Chrome will ask you to let WikiCheck read data on all sites.</p>
+  <p class="muted">WikiCheck only downloads a cited page when you click <b>✓ check</b> on a citation. It sends no cookies, so you are not signed in on those sites, and the page text stays in your browser. The cited site does see a visit from your IP address, as it would if you opened the link.</p>
+  <button id="go">Allow source checks</button>
+  <div id="msg"></div>
+  <script src="grant.js"></script>
+</body></html>

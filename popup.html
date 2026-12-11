@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>WikiCheck</title>
+<style>
+  body { width: 340px; margin: 0; padding: 14px; font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #202122; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  .scores { display: flex; gap: 8px; margin: 8px 0; }
+  .score { flex: 1; text-align: center; background: #f6f7f9; border-radius: 8px; padding: 8px; }
+  .num { font-size: 26px; font-weight: 800; }
+  .good { color: #14866d; } .mid { color: #a66200; } .bad { color: #bf3c2c; }
+  .muted { color: #54595d; }
+  h2 { font-size: 13px; margin: 12px 0 2px; }
+  p { margin: 2px 0 6px; font-size: 12px; color: #3a3d42; }
+  .row + .row { border-top: none; margin-top: 6px; padding-top: 0; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid #dadde3; }
+  select, button { font: inherit; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1f2023; color: #eaecf0; } .score { background: #2a2c30; } p { color: #c8ccd1; } .muted { color: #a2a9b1; }
+    .good { color: #3ec4a0; } .mid { color: #e8a33a; } .bad { color: #ff8173; } .row { border-color: #3a3d42; }
+  }
+  .foot { margin-top: 12px; font-size: 12px; } .foot a { color: #36c; text-decoration: none; } .foot a:hover { text-decoration: underline; }
+  @media (prefers-color-scheme: dark) { .foot a { color: #88a3e8; } }
+  body.quick .research-only { display: none; }
+</style></head>
+<body>
+  <h1>WikiCheck <span class="muted" style="font-size:12px;font-weight:400">version <span id="ver"></span></span></h1>
+  <div id="current" class="muted">Open a Wikipedia article to see its scores.</div>
+  <div class="row">
+    <label for="mode">Mode</label>
+    <select id="mode"><option value="quick">Quick check</option><option value="research">Research</option></select>
+  </div>
+  <div class="row">
+    <label for="pos">Badge position</label>
+    <select id="pos"><option value="title">Next to the title</option><option value="corner">Top right corner</option></select>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="hl"> Highlight text in articles</label>
+  </div>
+  <div class="row">
+    <label for="days">Highlight text edited in the last</label>
+    <select id="days"><option value="0">Off</option><option value="1">24 hours</option><option value="3">3 days</option><option value="7">7 days</option><option value="30">30 days</option></select>
+  </div>
+  <div class="row research-only">
+    <label><input type="checkbox" id="flagged"> Mark claims tagged [citation needed], [dubious] and similar</label>
+  </div>
+  <div class="foot"><a href="help.html" target="_blank">How the scores and colors work</a></div>
+  <script type="module" src="popup.js"></script>
+</body></html>

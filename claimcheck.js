@@ -1,0 +1,98 @@
+// Claim-level check: does the sentence's general statement follow from its sources, taken together?
+// The sentence is judged as a whole against each source, and also split into its parts (sentences and
+// clauses), so a sentence whose parts come from different sources can still count as supported.
+// Exact wording doesn't matter: each passage is scored with word matching plus an on-device sentence model.
+globalThis.WikiCheckClaim = (() => {
+  const M = globalThis.WikiCheckMatch;
+  const words = (s) => (s.match(/\S+/g) || []).length;
+
+  // Splits a sentence into the parts a reader would check separately: sentences, then clauses after
+  // ";" or ", and / but / while / whereas / although / which / who". Short pieces stay with their neighbour.
+  function splitClaim(claim) {
+    const sents = claim.split(/(?<=[.!?]["”)]?)\s+(?=["“(]?[\p{Lu}\d])/u);
+    let parts = [];
+    for (const s of sents) {
+      const pieces = s.split(/;\s+|,\s+(?=(?:and|but|while|whereas|although|though|which|who|making|leading)\b)/);
+      let cur = '';
+      for (const p of pieces) {
+        if (cur && words(cur) >= 6 && words(p) >= 6) { parts.push(cur); cur = p; } else cur = cur ? cur + ', ' + p : p;
+      }
+      if (cur) {
+        if (words(cur) < 6 && parts.length) parts[parts.length - 1] += ' ' + cur; else parts.push(cur);
+      }
+    }
+    parts = parts.map((p) => p.trim()).filter(Boolean);
+    // At most four parts: merge the shortest neighbours.
+    while (parts.length > 4) {
+      let k = 0;
+      for (let i = 1; i < parts.length - 1; i++) if (words(parts[i]) + words(parts[i + 1]) < words(parts[k]) + words(parts[k + 1])) k = i;
+      parts.splice(k, 2, parts[k] + ' ' + parts[k + 1]);
+    }
+    return parts.length ? parts : [claim];
+  }
+
+  // All citations attached to the same sentence (e.g. "…in 2010.[3][4]"), so their sources are judged together.
+  function cluster(sup) {
+    const c = M.claimFor(sup);
+    if (!c) return { c: null, sups: [sup] };
+    const block = sup.closest('p, li, dd, dt, td, th, blockquote, figcaption, caption') || sup.parentElement;
+    const sups = [...block.querySelectorAll('sup.reference')].filter((s) => s === sup || (M.claimFor(s)?.claim === c.claim));
+    return { c, sups };
+  }
+
+  // Scores one piece of text against one source: word match, then the sentence model on the best passages.
+  async function unit(text, src, ai) {
+    const m = M.match(text, src.prep, { topK: 6 });
+    if (!ai || !m.candidates || !m.candidates.length) return { m, score: m.score, ai: false };
+    const r = await ai(text, m.candidates.map((x) => x.text.slice(0, 1200)));
+    if (!r || !r.ok || !r.cos || !r.cos.length) return { m, score: m.score, ai: false, aiError: r?.error || 'unavailable' };
+    const best = r.cos.indexOf(Math.max(...r.cos));
+    const mm = M.withAI(m, r.cos[best]);
+    if (m.score < M.T.mid && best > 0) { mm.excerpt = m.candidates[best].text; mm.fragment = null; }
+    return { m: mm, score: mm.score, ai: true };
+  }
+
+  // sources: [{ id, label, read, prep }] (readable ones). ai(text, passages) -> { ok, cos[] } or null.
+  async function judge(claim, sources, ai) {
+    const parts = splitClaim(claim);
+    const whole = [];
+    for (const s of sources) whole.push({ src: s, ...(await unit(claim, s, ai)) });
+    whole.sort((a, b) => b.score - a.score);
+    const bestWhole = whole[0];
+    let partRes = [];
+    if (parts.length > 1) {
+      for (const p of parts) {
+        if (M.match(p, sources[0].prep).total < 1.5) continue; // too few distinctive words to judge alone
+        const per = [];
+        for (const s of sources) per.push({ src: s, ...(await unit(p, s, ai)) });
+        per.sort((a, b) => b.score - a.score);
+        partRes.push({ text: p, ...per[0] });
+      }
+      if (partRes.length < 2) partRes = [];
+    }
+    const partsScore = partRes.length ? Math.min(...partRes.map((p) => p.score)) : -1;
+    const useParts = partsScore > bestWhole.score || (partRes.length > 0 && partRes.some((p) => p.ai && p.score >= M.TA.good) && bestWhole.score < M.TA.mid);
+    const score = Math.max(bestWhole.score, partsScore);
+    // Some parts clearly found, others not: partly supported rather than not found.
+    const someParts = partRes.length && partRes.some((p) => p.ai && p.score >= M.TA.good);
+    // A figure counts as missing only if no source mentions it.
+    const missingFigures = (bestWhole.m.missingFigures || []).filter((t) => whole.every((w) => (w.m.missingFigures || []).some((x) => x.raw === t.raw)));
+    const m = { ...bestWhole.m, score, missingFigures, prose: Math.max(...whole.map((w) => w.m.prose ?? 0)), ai: whole.some((w) => w.ai) };
+    const kind = sources.every((s) => s.read.kind === 'abstract') ? 'abstract' : bestWhole.src.read.kind;
+    let v = M.verdict(m, kind);
+    if (someParts && v.cls === 'bad') v = { cls: 'mid', label: 'Partly supported', note: 'Some parts of the sentence are backed by the source' + (sources.length > 1 ? 's' : '') + ', others weren\'t found. Check the parts marked ✗ below.' };
+    return { score, m, kind, v, whole, bestWhole, parts: partRes, useParts, aiError: whole.find((w) => w.aiError)?.aiError };
+  }
+
+  // Sources that can't be judged even though text came back: another language, or a book preview page.
+  const EN = new Set(['the', 'and', 'of', 'to', 'in', 'is', 'was', 'for', 'that', 'with', 'as', 'by', 'on', 'from', 'it', 'are', 'were', 'his', 'her', 'their']);
+  function unjudgeable(read) {
+    const text = read.text || '';
+    const w = text.slice(0, 20000).toLowerCase().match(/[\p{L}']+/gu) || [];
+    if (w.length >= 80 && w.filter((x) => EN.has(x)).length / w.length < 0.06) return 'source not in English';
+    if (/Common terms and phrases|No preview available|Snippet view|Limited preview/.test(text) && (read.words || w.length) < 1500) return 'book preview only';
+    return null;
+  }
+
+  return { splitClaim, cluster, judge, unjudgeable };
+})();

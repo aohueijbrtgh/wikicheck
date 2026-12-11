@@ -1,0 +1,11 @@
+# Signing keys and packaged builds
+*.pem
+*.crx
+*.zip
+dist/
+# Dependencies, caches, OS files
+node_modules/
+package-lock.json
+.DS_Store
+Thumbs.db
+*.log

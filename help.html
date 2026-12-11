@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>How WikiCheck works</title>
+<style>
+  body { max-width: 680px; margin: 40px auto; padding: 0 20px; font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #202122; }
+  h1 { font-size: 22px; } h2 { font-size: 16px; margin-top: 26px; }
+  .muted { color: #54595d; font-size: 13px; }
+  ul { padding-left: 20px; } li { margin: 4px 0; }
+  @media (prefers-color-scheme: dark) { body { background: #1f2023; color: #eaecf0; } .muted { color: #a2a9b1; } }
+</style></head>
+<body>
+  <h1>How WikiCheck works</h1>
+  <h2>Accuracy</h2><p id="ea"></p>
+  <h2>Reliability</h2><p id="er"></p>
+  <h2>Suspicious edit alert</h2><p id="es"></p>
+  <h2>Modes</h2>
+  <ul>
+    <li><b>Quick check</b> shows the scores, red highlights on text that looks vandalized, yellow highlights on recently edited text, and red highlights on sentences and citations that rely on sites Wikipedia rates unreliable.</li>
+    <li><b>Research</b> adds an orange highlight on claims tagged [citation needed] or [dubious], light background tints showing what kind of source backs each sentence (green journal, blue book, purple news, grey website, orange none), old-source warnings at section headings, and dispute tags and talk page debates in the panel.</li>
+  </ul>
+  <h2>Checking a source</h2>
+  <p>Hover a citation like [1] and click <b>✓ check</b>. WikiCheck downloads the cited page and looks for the sentence's key words and numbers in it. This is text matching only: a match isn't proof, and a source that paraphrases can look like a miss. The cited site sees the visit, and no cookies are sent.</p>
+  <h2>Link map</h2>
+  <p>The <b>🗺 Map</b> button opens Chrome's side panel with the articles this one links to and from. Bigger dots are mentioned more often; colors follow Wikipedia's quality ratings.</p>
+  <p class="muted">All data comes free from Wikipedia's public API and Wikimedia's Lift Wing models (revert risk, article quality). Scores are estimates, not verdicts: always check the diff.</p>
+  <script type="module" src="help.js"></script>
+</body></html>

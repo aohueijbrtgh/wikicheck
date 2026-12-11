@@ -1,0 +1,76 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>WikiCheck link map</title>
+<style>
+  :root { --bg: #fff; --fg: #202122; --muted: #54595d; --line: #dadde3; --soft: #f6f7f9;
+    --good: #14866d; --mid: #c27c0e; --bad: #d33; --none: #a2a9b1; --out: #36c; --in: #8a4fd8; --both: #14866d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1f2023; --fg: #eaecf0; --muted: #a2a9b1; --line: #3a3d42; --soft: #2a2c30;
+      --good: #3ec4a0; --mid: #e8a33a; --bad: #ff8173; --none: #72777d; --out: #88a3e8; --in: #b48cf0; --both: #3ec4a0; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 10px 12px 6px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 15px; margin: 0 0 2px; }
+  #title { font-weight: 700; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 6px; font-size: 12px; }
+  select, button { font: inherit; font-size: 12px; }
+  button { border: 1px solid var(--line); background: var(--soft); color: var(--fg); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+  #wrap { position: relative; flex: 1; min-height: 300px; overflow: hidden; }
+  svg { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
+  svg.panning { cursor: grabbing; }
+  .edge { stroke-width: 1.4; opacity: .55; }
+  .edge.out { stroke: var(--out); } .edge.in { stroke: var(--in); stroke-dasharray: 4 3; } .edge.both { stroke: var(--both); stroke-width: 2.4; opacity: .8; }
+  .node { cursor: pointer; }
+  .node circle { stroke: var(--bg); stroke-width: 2; }
+  .node.center circle { stroke: var(--fg); stroke-width: 2.5; }
+  .node text { font-size: 11px; fill: var(--fg); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+  .node.center text { font-weight: 700; font-size: 12px; }
+  .node:hover circle { stroke: var(--fg); }
+  .dim { opacity: .2; }
+  #tip { position: absolute; display: none; max-width: 260px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
+    box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; font-size: 12px; z-index: 5; }
+  #tip b { display: block; font-size: 13px; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--muted); }
+  footer { border-top: 1px solid var(--line); padding: 6px 12px 8px; font-size: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+  .lg { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .ln { width: 18px; height: 0; border-top: 2px solid; display: inline-block; }
+  details { margin-top: 6px; } summary { cursor: pointer; font-weight: 600; }
+  #list { max-height: 180px; overflow: auto; margin: 4px 0 0; padding-left: 16px; }
+  #list a { color: var(--out); text-decoration: none; } #list a:hover { text-decoration: underline; }
+</style></head>
+<body>
+  <header>
+    <h1>Link map <span class="muted small">· <span id="title">…</span></span></h1>
+    <div class="controls">
+      <label><input type="checkbox" id="showOut" checked> Links out</label>
+      <label><input type="checkbox" id="showIn" checked> Links in</label>
+      <label>Show <select id="max"><option value="20">20</option><option value="32" selected>32</option><option value="50">50</option></select> articles</label>
+      <button id="fit" title="Center and fit the map">Fit</button>
+    </div>
+  </header>
+  <div id="wrap">
+    <svg id="svg"><g id="vp"><g id="edges"></g><g id="nodes"></g></g></svg>
+    <div id="tip"></div>
+    <div id="msg">Loading…</div>
+  </div>
+  <footer>
+    <div class="legend">
+      <span class="lg"><span class="dot" style="background:var(--good)"></span>Good or featured</span>
+      <span class="lg"><span class="dot" style="background:var(--mid)"></span>B / C class</span>
+      <span class="lg"><span class="dot" style="background:var(--bad)"></span>Start / stub</span>
+      <span class="lg"><span class="dot" style="background:var(--none)"></span>Not rated</span>
+    </div>
+    <div class="legend" style="margin-top:3px">
+      <span class="lg"><span class="ln" style="border-color:var(--out)"></span>This article links to it</span>
+      <span class="lg"><span class="ln" style="border-color:var(--in);border-top-style:dashed"></span>It links here</span>
+      <span class="lg"><span class="ln" style="border-color:var(--both);border-top-width:3px"></span>Both ways</span>
+    </div>
+    <div class="muted small" style="margin-top:3px">Bigger dots are mentioned more often in this article. Click an article to open it; the map follows. Drag to move, scroll to zoom. Colors use Wikipedia's quality ratings, a quick stand-in for the full WikiCheck score.</div>
+    <details><summary>List view</summary><ol id="list"></ol></details>
+  </footer>
+  <script type="module" src="map.js"></script>
+</body></html>
