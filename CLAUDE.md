@@ -1,0 +1,55 @@
+# WikiCheck: notes for Claude
+
+A Manifest V3 Chrome extension that scores Wikipedia articles and checks citations. Plain JS, no bundler and no framework. Everything is free: the MediaWiki API, Wikimedia Lift Wing, OpenAlex/Europe PMC, the Wayback Machine, and an on-device model via transformers.js. Read this file first, then only the files your task touches.
+
+## Commands
+
+- `npm install` once, then `npm run check` runs lint, tests and the release build. CI runs the same thing.
+- `npm test` runs `node --test tests/*.test.mjs` (no network: Chrome and Wikipedia are faked). `npm run lint` runs eslint, which mostly checks `no-undef`. If you add a page-script global, add it to `eslint.config.mjs`.
+- `sh build.sh` makes the dev zip (keeps the self-reload hook). `sh build.sh --release` makes the store zip (drops `devreload.js` and the `// DEV-ONLY-START … DEV-ONLY-END` block in `background.js`). Output goes to `dist/wikicheck-extension.zip`.
+
+## Files
+
+Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. They load in the manifest order: util, panel-style, highlight, sources, match, claimcheck, verify, research, domsignals, content (and devreload in dev builds). `prefetch.js` runs at `document_start`.
+
+| File | What it does |
+|---|---|
+| `background.js` | Service worker (ES module). Fetches page info, revisions and Lift Wing data, calls `computeScores`, caches results. Message types: analyze, prefetch, history, talk, rsp, readCitation, rerank, grantSources, clearSaved, openMap, devReload (dev only). |
+| `scoring.js` | Pure scoring functions, no network: `computeScores` (Accuracy and Reliability 0 to 100), `exposureStats`, vandalism heuristics (`scanAddedText`, `segmentLooksBad`). The weights were fitted on graded articles, so change them with care. |
+| `content.js` | Badge next to the title and the details panel (in a shadow root, styled by `panel-style.js`, plus `content.css`). Wires up everything else. |
+| `domsignals.js` | Counts words, refs, inline tags, banners and cited paragraphs for the Accuracy score. |
+| `highlight.js` | Marks suspicious and recent edits and editor-tagged claims in the article (CSS Highlight API). |
+| `sources.js` | Matches citations against WP:RSP (the perennial sources list) to flag unreliable sites. |
+| `research.js` | Source types, source age by section, and dispute tags, all read from the page. |
+| `verify.js` | The citation checker UI ("✓ check" and "Check all"), marks, and saved checks. |
+| `match.js` | Word-level matcher: finds the passage in a source that best covers a sentence. No AI. |
+| `claimcheck.js` | Judges the whole sentence and its parts against all of its sources together. |
+| `extract.js` | Gets readable source text from HTML or PDF, a DOI's open-access text, the archive link, or Wayback. Runs in the offscreen page. |
+| `offscreen.html/js` | Hidden page with a DOM parser and pdf.js. Hosts `extract.js` and `semantic.js`. |
+| `semantic.js` | On-device model (transformers.js plus ONNX wasm in `lib/`) used to rerank passages. |
+| `map.html/js` | Side-panel link map: a force graph of links out and links in. |
+| `popup.html/js` | Toolbar popup: settings, storage used, and "Forget saved checks". |
+| `grant.html/js` | Tab that asks for the optional `<all_urls>` permission needed for source checks. |
+| `help.html/js` | Help page. |
+| `util.js` | Shared helpers (HTML escaping etc.). |
+| `devreload.js` | Dev only. Opening `https://*.wikipedia.org/wiki/…#wikicheck-reload-<token>` reloads the unpacked extension. The token is in `background.js`. |
+| `lib/` | Vendored pdf.js, transformers.js and onnxruntime wasm, with their licenses. Don't edit. |
+| `tests/` | node:test suites: background (faked end to end), claimcheck, match, manifest (every file the manifest names exists). |
+| `tools/install-wikicheck.ps1` | Installs any version into the user's unpacked folder on Windows (see below). Not shipped. |
+
+## Releasing
+
+1. Bump `version` in `manifest.json` in the same PR as the change. Versions go up by patch for fixes and by minor for features.
+2. Merge, then run Actions > Release > Run workflow (or publish a release tagged `v<version>`). `release.yml` tests, runs `build.sh --release` and attaches `wikicheck-extension.zip`. The tag must match the manifest.
+3. Never ship `.pem` or `.crx` files, `devreload.js`, `tests/`, `tools/`, `node_modules/` or `.github/`. `build.sh` and CI enforce this.
+4. Every CI run also uploads the dev and release zips as an artifact named `wikicheck-<sha>`, kept for 14 days.
+
+## Installing on the user's PC
+
+The user loads the unpacked extension from `%USERPROFILE%\Downloads\wikicheck-extension`. To install any version, run on that machine:
+
+```
+powershell -ExecutionPolicy Bypass -File "%USERPROFILE%\Downloads\wikicheck-extension\install-wikicheck.ps1" <version> [-Release]
+```
+
+`<version>` is `main`, a PR number such as `3`, a branch, a tag such as `v2.4.7`, or a sha. The script downloads the source from codeload (public repo, no login), builds it the same way `build.sh` does, copies only the changed files (it never deletes anything), and for dev builds opens a Wikipedia tab that makes Chrome reload the extension. A release build can't reload itself, so the user has to click reload on `chrome://extensions`.
