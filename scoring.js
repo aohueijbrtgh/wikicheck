@@ -312,6 +312,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   // of why the score is low, say so, since readers expect a protected, watched page to be safer.
   const targetZ = W[4] * (X[4] - MU[4]) / SD[4] + W[5] * (X[5] - MU[5]) / SD[5];
   const bigWatch = (page.watchers || 0) >= 2000;
+  const reliabilityTag = targetZ < 0.4 ? null : protEdit && bigWatch ? '🛡 Protected, watched target' : protEdit ? '🛡 Protected target' : '👁 Watched target';
   const reliabilityNote = targetZ < 0.4 ? null
     : protEdit && bigWatch ? 'Popular vandalism target, but protected and closely watched, so bad edits are usually fixed fast.'
       : protEdit ? 'Frequent vandalism target, but edit-protected, so new and anonymous accounts cannot change it.'
@@ -360,6 +361,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
     accuracy,
     reliability,
     reliabilityNote,
+    reliabilityTag,
     status,
     notes,
     disambig,
