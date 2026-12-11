@@ -11,10 +11,10 @@ It's free. It needs no account, no API key and no paid service, and its AI model
 
 ## Install
 
-You need Google Chrome (or another Chromium browser such as Edge or Brave).
+You need Google Chrome, version 116 or newer. Other Chromium browsers such as Edge and Brave will probably work, but they haven't been tested.
 
 1. **Download it.** On this repository's GitHub page, open **Releases** (on the right), and under the newest version download **wikicheck-extension.zip**. Unzip it into a folder you'll keep, such as `Downloads\wikicheck-extension`. Chrome loads the extension from this folder every time, so don't delete or move it.
-   - Or click the green **Code** button, choose **Download ZIP**, and unzip that. This works too: Chrome ignores the extra files.
+   - Or click the green **Code** button and choose **Download ZIP**. That works too, because Chrome ignores the extra files. It unzips into a folder named `wikicheck-main`.
 2. Open `chrome://extensions` in Chrome.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose the folder from step 1, the one that contains `manifest.json`.
@@ -30,10 +30,10 @@ Open any Wikipedia article. A small badge with the article's scores appears next
 
 ### Scores
 
-- **Accuracy (0–100)** comes from the article's quality grade, Wikimedia's article-quality model, how many references it has per 1,000 words, and cleanup or dispute tags. It agrees closely with Wikipedia's own quality grades (tested on 136 graded articles).
+- **Accuracy (0–100)** comes from the article's quality grade and Wikimedia's article-quality model, how well it's cited (citations per 1,000 words, paragraphs with no citation, [citation needed] tags), how many of its sources Wikipedia rates unreliable, and cleanup or dispute tags. It agrees closely with Wikipedia's own quality grades (tested on 136 graded articles).
 - **Reliability (0–100)**: higher means the article is less likely to show vandalised content in the next 30 days. It's based on how often past edits were reverted, how busy and how anonymous recent editing is, page protection and the number of watchers (fitted on 310 articles).
-- **Suspicious edits** are highlighted in the text, with a link to the last good version.
-- **Source quality**: sentences that rely on sites Wikipedia rates as unreliable are marked.
+- **Suspicious edits** are highlighted in red and recent edits in yellow. Hover a highlight to see who changed it and when. If the newest edits look like vandalism, the panel links to the last good version.
+- **Source quality**: sentences that rely on sites Wikipedia rates as unreliable are marked, and the badge counts them.
 
 ### Checking sources
 
@@ -56,34 +56,38 @@ After **Check all**, the badge at the top shows a summary such as **✓ 68% supp
 
 **How much to trust it:** a ✓ was right in about 9 out of 10 hand-checked cases. Treat ✓ as "very likely fine" and grey ✗ as "worth a look", not as proof either way.
 
-**The first time** you check a source, Chrome asks you to let WikiCheck read data on all sites. Cited pages can be on any website, so it needs this permission to download them. The first check also downloads the AI model once (about 23 MB), so it takes a little longer.
+**The first time** you check a source, WikiCheck opens a tab with an **Allow source checks** button. Click it, and Chrome asks you to let WikiCheck read data on all sites. Cited pages can be on any website, so it needs this permission to download them. Then go back to the article and check again. The first check also downloads the AI model once (about 23 MB), so it takes a little longer.
 
 ### Settings
 
 Click the WikiCheck icon in Chrome's toolbar to:
 
-- switch between **Quick check** and **Research** mode (Research adds highlights for [citation needed] claims, source-type tints and talk-page debates),
-- move the badge,
+- switch between **Quick check** and **Research** mode. Research adds marks on [citation needed] claims, colour tints for the type of source behind each sentence, warnings for old sources, and dispute tags and talk-page debates in the panel. You can also switch mode with the button next to the badge.
+- move the badge (next to the title, or the top right corner),
 - turn text highlighting on or off,
-- choose how far back to highlight recent edits.
+- choose how far back to highlight recent edits (24 hours to 30 days),
+- in Research mode, turn the [citation needed] marks on or off,
+- **Forget saved checks**.
 
-The **🗺 Map** button in the panel opens a side panel that shows the articles this one links to and from.
+The **🗺 Map** button next to the badge opens Chrome's side panel with a map of the articles this one links to and from. Bigger dots are mentioned more often in the article.
 
 ## Privacy
 
 - Article data comes from Wikipedia's and Wikimedia's public APIs.
-- Sources are downloaded only when you ask for a check. Their text is saved only on your computer, for 30 days, and **Forget saved checks** in the toolbar popup deletes it. No cookies are sent, so you're never signed in on those sites. The cited site does see a visit from your IP address, as it would if you opened the link yourself.
+- Sources are downloaded only when you ask for a check. To find a readable copy, WikiCheck may also look the source up on the Internet Archive (Wayback Machine), OpenAlex or Europe PMC. No cookies are sent, so you're never signed in on those sites. The sites do see a visit from your IP address, as they would if you opened the link yourself.
+- Downloaded source text is saved only on your computer, for 30 days. **Forget saved checks** in the toolbar popup deletes it.
 - The AI model is downloaded once from Hugging Face and runs on your computer. Article and source text never leave your browser.
 
 ## For developers
 
 ### Files
 
-- `background.js`, `scoring.js`: data fetching and the scores (service worker)
+- `background.js`, `scoring.js`, `prefetch.js`: data fetching and the scores (service worker; `prefetch.js` starts the work as the page loads)
 - `util.js`: small helpers shared by the other scripts
 - `content.js`, `highlight.js`, `panel-style.js`, `domsignals.js`, `research.js`, `sources.js`: the badge, panel and highlights on the page
 - `match.js`, `claimcheck.js`, `verify.js`, `extract.js`, `semantic.js`, `offscreen.js`: source checking
-- `popup.html`, `help.html`, `map.html`, `grant.html`: the settings popup, help page, link map and permission page
+- `popup.*`, `help.*`, `map.*`, `grant.*`: the settings popup, help page, link map and permission page
+- `icons/`: the extension's icons
 - `lib/`: transformers.js with ONNX Runtime, and pdf.js (both Apache-2.0)
 - `tests/`: automatic tests
 - `devreload.js`: a development hook that reloads the extension. `./build.sh --release` leaves it out, so use that build for the Chrome Web Store.
