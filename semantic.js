@@ -14,36 +14,17 @@ async function tf() {
   return tfP;
 }
 
-const CROSS = 'Xenova/ms-marco-MiniLM-L-6-v2'; // reranker: how well a passage answers/supports a sentence
 const EMBED = 'Xenova/all-MiniLM-L6-v2'; // sentence embeddings: paraphrase similarity
-let crossP = null, embedP = null;
-async function cross() {
-  if (!crossP) crossP = (async () => {
-    const m = await tf();
-    return { tok: await m.AutoTokenizer.from_pretrained(CROSS), model: await m.AutoModelForSequenceClassification.from_pretrained(CROSS, { dtype: 'q8' }) };
-  })().catch((e) => { crossP = null; throw e; });
-  return crossP;
-}
+let embedP = null;
 async function embedder() {
   if (!embedP) embedP = tf().then((m) => m.pipeline('feature-extraction', EMBED, { dtype: 'q8' })).catch((e) => { embedP = null; throw e; });
   return embedP;
 }
 
-// Scores each passage against the claim. Returns { cross: [logit...], cos: [cosine...] }.
-export async function rerank(claim, passages, which = ['cross', 'cos']) {
-  const out = {};
-  if (which.includes('cross')) {
-    const { tok, model } = await cross();
-    const inputs = tok(passages.map(() => claim), { text_pair: passages, padding: true, truncation: true, max_length: 256 });
-    const { logits } = await model(inputs);
-    out.cross = logits.tolist().map((r) => r[0]);
-  }
-  if (which.includes('cos')) {
-    const e = await embedder();
-    const t = await e([claim, ...passages], { pooling: 'mean', normalize: true });
-    const v = t.tolist();
-    out.cos = v.slice(1).map((p) => p.reduce((s, x, i) => s + x * v[0][i], 0));
-  }
-  return out;
+// Scores each passage against the claim by meaning. Returns { cos: [cosine similarity per passage] }.
+export async function rerank(claim, passages) {
+  const e = await embedder();
+  const t = await e([claim, ...passages], { pooling: 'mean', normalize: true });
+  const v = t.tolist();
+  return { cos: v.slice(1).map((p) => p.reduce((s, x, i) => s + x * v[0][i], 0)) };
 }
-

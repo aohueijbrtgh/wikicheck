@@ -145,7 +145,6 @@
   // ---------- UI ----------
   const host = document.createElement('span');
   host.id = 'wikicheck-host';
-  host.dataset.ext = chrome.runtime.id; // lets the test page be found during development
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `<style>${globalThis.WIKICHECK_CSS}</style>
     <button class="badge loading" part="badge" title="WikiCheck: click for details">
@@ -328,7 +327,7 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
         if (st) st.textContent = checkStatus();
         const b = panel.querySelector('.ca-btn');
         if (b) b.textContent = c.finished ? '✓ Check all citations' : 'Stop checking';
-        if (c.needPermission) { chrome.runtime.sendMessage({ type: 'grantSources' }); }
+        if (c.needPermission && c.finished) { chrome.runtime.sendMessage({ type: 'grantSources' }); }
       });
       renderPanel();
     };
@@ -347,9 +346,9 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
   let lastCheck = null;
   function checkStatus() {
     const c = lastCheck;
-    if (!c) return `${WikiCheckVerify.total()} citations. Downloads each cited source once; can take a minute.`;
+    if (!c) { const n = WikiCheckVerify.total(); return `${n} citations${n > WikiCheckVerify.LIMIT ? ` (the first ${WikiCheckVerify.LIMIT} are checked)` : ''}. Downloads each cited source once; can take a minute.`; }
     if (c.needPermission) return 'Allow source checks in the tab that just opened, then try again.';
-    const parts = `✓ ${c.good || 0} matched · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not confirmed · ? ${c.unk || 0} can't be read`;
+    const parts = `✓ ${c.good || 0} supported · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not confirmed · ? ${c.unk || 0} can't be read`;
     const why = Object.entries(c.why || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ');
     const tail = c.finished && why ? `. Can't read (not counted as wrong): ${why}.` : '';
     return c.finished ? `Done: ${parts}${tail}` : `Checking ${c.done} of ${c.total}… ${parts}`;
@@ -469,9 +468,7 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
     });
   }
 
-  let runStart = 0;
   async function run(force = false) {
-    runStart = performance.now();
     lastError = null;
     badge.classList.add('loading');
     if (!panel.hidden) renderPanel();
@@ -489,12 +486,9 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
       if (chrome.runtime.lastError || !res) lastError = chrome.runtime.lastError?.message || 'No response';
       else if (!res.ok) lastError = res.error;
       else lastResult = res.result;
-      host.dataset.perf = JSON.stringify({ badgeMs: Math.round(performance.now()), ...(lastResult?.perf || {}), cached: !!lastResult?.cached });
       if (lastError === 'Not an article') { host.remove(); return; }
       renderBadge();
-      const h0 = performance.now();
       if (lastResult) applyHighlights();
-      host.dataset.perf = JSON.stringify({ ...JSON.parse(host.dataset.perf), highlightMs: Math.round(performance.now() - h0), startMs: Math.round(runStart) });
       if (!panel.hidden) renderPanel();
     });
   }

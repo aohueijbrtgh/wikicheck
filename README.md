@@ -83,7 +83,7 @@ The **🗺 Map** button in the panel opens a side panel that shows the articles 
 - `lib/`: transformers.js with ONNX Runtime, and pdf.js (both Apache-2.0)
 - `dev/`: measurement and evaluation tools (not part of the build)
 - `tests/`: automatic tests
-- `devreload.js`: a development hook that reloads the extension. **Remove it, along with the `devReload` handler in `background.js`, before any Chrome Web Store release.**
+- `devreload.js`: a development hook that reloads the extension. `./build.sh --release` leaves it out, so use that build for the Chrome Web Store.
 
 ### Tests
 
@@ -97,4 +97,7 @@ GitHub runs these on every push (`.github/workflows/ci.yml`) and builds the zip 
 
 ### Building
 
-`./build.sh` writes `dist/wikicheck-extension.zip`. The zip leaves out `dev/`, `tests/`, the build and test setup files, and any `.pem` or `.crx` key files. Never commit a `.pem` key file.
+- `./build.sh` writes `dist/wikicheck-extension.zip` for testing. It keeps `devreload.js`, a hook that reloads the extension after new files are unzipped.
+- `./build.sh --release` writes the Chrome Web Store version, with the reload hook and its handler in `background.js` removed.
+
+Both leave out `dev/`, `tests/`, the build and test setup files, and any `.pem` or `.crx` key files. Never commit a `.pem` key file.

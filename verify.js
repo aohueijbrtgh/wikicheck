@@ -73,7 +73,7 @@ globalThis.WikiCheckVerify = (() => {
   // One request at a time: the model runs on this computer, and parallel calls only queue up anyway.
   let aiChain = Promise.resolve();
   function rerank(claim, passages) {
-    const run = () => new Promise((resolve) => chrome.runtime.sendMessage({ type: 'rerank', claim, passages, which: ['cos'] }, (r) => resolve(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : r)));
+    const run = () => new Promise((resolve) => chrome.runtime.sendMessage({ type: 'rerank', claim, passages }, (r) => resolve(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : r)));
     const p = aiChain.then(run, run);
     aiChain = p.catch(() => {});
     return p;
@@ -317,7 +317,8 @@ globalThis.WikiCheckVerify = (() => {
     return [...content.querySelectorAll('sup.reference')].filter((s) => !s.closest(REF_AREA) && !s.closest('.infobox, table.navbox'));
   }
   let running = null;
-  async function checkAll(onProgress, limit = 400) {
+  const LIMIT = 400;
+  async function checkAll(onProgress, limit = LIMIT) {
     if (running) return running;
     const sups = allSups().slice(0, limit);
     const counts = { good: 0, mid: 0, bad: 0, unk: 0, why: {}, total: sups.length, done: 0, needPermission: false };
@@ -374,5 +375,5 @@ globalThis.WikiCheckVerify = (() => {
   }
 
   init();
-  return { open, checkAll, stopAll, summary, isRunning: () => !!running, total: () => allSups().length };
+  return { open, checkAll, stopAll, summary, LIMIT, isRunning: () => !!running, total: () => allSups().length };
 })();

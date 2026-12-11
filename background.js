@@ -2,7 +2,7 @@
 // Fetches free Wikimedia data (MediaWiki Action API + Lift Wing ML models) and computes scores.
 import { computeScores, scanAddedText, isTrustedUser, isUnestablished, extractSegments, segmentLooksBad } from './scoring.js';
 
-const UA = 'WikiCheck/1.0 (Chrome extension; accuracy and vandalism radar)';
+const UA = `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension; accuracy and vandalism radar)`;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const memCache = new Map();
 
@@ -59,12 +59,13 @@ async function cached(key, ttl, fn) {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.target === 'offscreen') return false; // for the offscreen document
-  // Development only (see devreload.js): reload the unpacked extension from disk. Remove before a store release.
+  // DEV-ONLY-START (removed by ./build.sh --release; see devreload.js): reload the unpacked extension from disk.
   if (msg && msg.type === 'devReload') {
     const fromWiki = sender.url && /^https:\/\/[a-z-]+\.wikipedia\.org\//.test(sender.url);
     if (fromWiki && msg.token === 'e7b91a86a838971a' && chrome.runtime.getManifest().update_url === undefined) chrome.runtime.reload();
     return false;
   }
+  // DEV-ONLY-END
   if (msg && msg.type === 'prefetch') {
     if (msg.payload?.host && msg.payload?.title) prefetch(msg.payload);
     return false;
@@ -100,7 +101,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === 'rerank') {
     ensureOffscreen()
-      .then(() => chrome.runtime.sendMessage({ target: 'offscreen', type: 'rerank', claim: msg.claim, passages: msg.passages, which: msg.which }))
+      .then(() => chrome.runtime.sendMessage({ target: 'offscreen', type: 'rerank', claim: msg.claim, passages: msg.passages }))
       .then((r) => sendResponse(r || { ok: false, error: 'no answer' }), (e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
@@ -150,18 +151,6 @@ async function loadTalk({ host, title }) {
     factThreads: list.filter((t) => t.fact && t.users >= 2).length,
     url: `https://${host}/wiki/Talk:${encodeURIComponent(title.replace(/ /g, '_'))}`
   };
-}
-
-function isPrivateHost(h) {
-  h = h.toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || /\.(localhost|local|internal|lan|home|corp|intranet)$/.test(h) || !h.includes('.') && !h.includes(':')) return true;
-  const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (m) {
-    const [a, b] = [+m[1], +m[2]];
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  if (h.includes(':')) return h === '::1' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80') || h === '::';
-  return false;
 }
 
 // ---------- Reading cited sources ----------

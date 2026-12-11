@@ -19,7 +19,7 @@ let loadSeq = 0;
 async function mw(host, params) {
   const u = new URL(`https://${host}/w/api.php`);
   for (const [k, v] of Object.entries({ format: 'json', formatversion: '2', origin: '*', ...params })) u.searchParams.set(k, v);
-  const r = await fetch(u, { headers: { 'Api-User-Agent': 'WikiCheck/1.7 (Chrome extension; link map)' }, signal: AbortSignal.timeout(12000) });
+  const r = await fetch(u, { headers: { 'Api-User-Agent': `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension; link map)` }, signal: AbortSignal.timeout(12000) });
   if (!r.ok) throw new Error(`API ${r.status}`);
   return r.json();
 }

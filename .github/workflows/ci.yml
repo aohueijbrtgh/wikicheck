@@ -24,9 +24,16 @@ jobs:
         run: npm run lint
       - name: Run the tests
         run: npm test
-      - name: Build the extension zip
+      - name: Build the extension zips
         run: |
           sh build.sh
           if unzip -l dist/wikicheck-extension.zip | grep -E '\.pem$|tests/|node_modules/|\.github/'; then
             echo "The zip contains files that must not ship"; exit 1
+          fi
+          sh build.sh --release
+          if unzip -l dist/wikicheck-extension.zip | grep -E 'devreload|\.pem$|tests/|node_modules/|\.github/'; then
+            echo "The release zip contains files that must not ship"; exit 1
+          fi
+          if unzip -p dist/wikicheck-extension.zip background.js manifest.json | grep -q devReload\|devreload; then
+            echo "The release zip still has the dev reload hook"; exit 1
           fi
