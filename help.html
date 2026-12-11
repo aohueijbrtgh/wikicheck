@@ -18,7 +18,14 @@
     <li><b>Research</b> adds an orange highlight on claims tagged [citation needed] or [dubious], light background tints showing what kind of source backs each sentence (green journal, blue book, purple news, grey website, orange none), old-source warnings at section headings, and dispute tags and talk page debates in the panel.</li>
   </ul>
   <h2>Checking a source</h2>
-  <p>Hover a citation like [1] and click <b>✓ check</b>. WikiCheck downloads the cited page and looks for the sentence's key words and numbers in it. This is text matching only: a match isn't proof, and a source that paraphrases can look like a miss. The cited site sees the visit, and no cookies are sent.</p>
+  <p>Hover a citation like [1] and click <b>✓ check</b>, or click <b>✓ Check all citations</b> in the panel. WikiCheck downloads every source cited for that sentence and judges whether they back its general statement, together and part by part. Exact wording doesn't matter: it uses word matching plus a small AI model that runs on your computer and compares meaning.</p>
+  <ul>
+    <li><b>✓ Supported</b>: a source says the same thing, in meaning if not in the same words.</li>
+    <li><b>~ Partly supported</b>: the sources back some of the sentence, or say something close.</li>
+    <li><b>✗ Not confirmed</b> (grey): WikiCheck couldn't find it in the readable text. That doesn't mean it's wrong, so open the source and check.</li>
+    <li><b>? Can't read</b>: the source couldn't be judged, with the reason (book, paywall, not in English, dead link…).</li>
+  </ul>
+  <p>A ✓ is right about 9 times in 10, but it isn't proof. The cited site sees the visit, and no cookies are sent.</p>
   <h2>Link map</h2>
   <p>The <b>🗺 Map</b> button opens Chrome's side panel with the articles this one links to and from. Bigger dots are mentioned more often; colors follow Wikipedia's quality ratings.</p>
   <p class="muted">All data comes free from Wikipedia's public API and Wikimedia's Lift Wing models (revert risk, article quality). Scores are estimates, not verdicts: always check the diff.</p>

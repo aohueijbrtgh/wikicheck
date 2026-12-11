@@ -300,7 +300,7 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
           <button class="btn ca-btn">${WikiCheckVerify.isRunning() ? 'Stop checking' : '✓ Check all citations'}</button>
           <span class="muted small ca-status">${checkStatus()}</span>
         </div>
-        <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> passage found, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not found, <b class="vb u">?</b> couldn't read.</div>
+        <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> supported, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not confirmed (grey, not a claim that it's wrong), <b class="vb u">?</b> couldn't read.</div>
       </div>
       ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits and unreliable sources. Switch to <b>Research</b> for editor tags, source types, source age, disputes and talk page debates.</p>` : renderResearch()}
       <details><summary>Accuracy breakdown <span class="q">how is this computed?</span></summary>

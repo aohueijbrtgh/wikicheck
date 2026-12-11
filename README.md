@@ -1,31 +1,100 @@
 # WikiCheck
 
-A Chrome extension (Manifest V3) that scores any Wikipedia article you open and checks its citations against their sources. Free, with no API keys and no paid services.
+WikiCheck is a Chrome extension for reading Wikipedia with a critical eye. On any article it shows:
 
-## Install (unpacked)
-1. Run `./build.sh` (or zip the folder without `dev/`), then unzip `dist/wikicheck-extension.zip` somewhere permanent.
-2. Open `chrome://extensions`, turn on **Developer mode** and click **Load unpacked**. Pick the unzipped folder.
-3. Open any Wikipedia article. A badge appears next to the title. Click it for details.
+- how **accurate** the article is likely to be,
+- how likely it is to be **vandalised**,
+- which recent edits look **suspicious**,
+- whether each **cited source actually says what the sentence claims**.
 
-## What it does
-- **Accuracy (0–100)**: quality grade, the Wikimedia article-quality model, references per 1,000 words and cleanup or dispute tags. It agrees with Wikipedia's own quality grades (AUC 0.98 on 136 graded articles).
-- **Reliability (0–100)**: a logistic model fitted on 310 articles. It predicts the chance an article shows reverted (vandalised) content in the next 30 days from past revert rate, edit activity, anonymous share, protection and watchers (AUC 0.85).
-- **Vandalism alerts and highlights**: recent and suspicious edits are highlighted in the text, with links to the last good version.
-- **Source quality**: citations are matched against Wikipedia's perennial sources list.
-- **Claim check** (`✓ check` on any [n], or **Check all citations**): reads every source cited for a sentence, including web pages, PDFs, open-access papers, abstracts and Wayback copies. It judges whether they back the sentence's general statement, together and part by part, using word matching plus a small sentence-embedding model (all-MiniLM-L6-v2) that runs on your computer. Results show ✓ supported, ~ partly, ✗ not found, or ? can't read with the reason (paywall, book, other language…).
+It's free. It needs no account, no API key and no paid service, and its AI model runs on your own computer.
+
+## Install
+
+You need Google Chrome (or another Chromium browser such as Edge or Brave).
+
+1. **Get the extension files.**
+   - From a release zip: unzip `wikicheck-extension.zip` into a folder you'll keep, such as `Downloads\wikicheck-extension`. Chrome loads the extension from this folder every time, so don't delete or move it.
+   - From this code: run `./build.sh`, then unzip `dist/wikicheck-extension.zip` the same way.
+2. Open `chrome://extensions` in Chrome.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and choose the folder from step 1, the one that contains `manifest.json`.
+5. Optional: click the puzzle-piece icon in Chrome's toolbar and pin WikiCheck, so its settings are one click away.
+
+### Updating to a new version
+
+Replace the files in the same folder with the new ones. Then go to `chrome://extensions` and click the round **reload** arrow on the WikiCheck card. Reload any open Wikipedia tabs afterwards.
+
+## Using it
+
+Open any Wikipedia article. A small badge with the article's scores appears next to the title. Click it to open the panel with the details.
+
+### Scores
+
+- **Accuracy (0–100)** comes from the article's quality grade, Wikimedia's article-quality model, how many references it has per 1,000 words, and cleanup or dispute tags. It agrees closely with Wikipedia's own quality grades (tested on 136 graded articles).
+- **Reliability (0–100)**: higher means the article is less likely to show vandalised content in the next 30 days. It's based on how often past edits were reverted, how busy and how anonymous recent editing is, page protection and the number of watchers (fitted on 310 articles).
+- **Suspicious edits** are highlighted in the text, with a link to the last good version.
+- **Source quality**: sentences that rely on sites Wikipedia rates as unreliable are marked.
+
+### Checking sources
+
+Hover over any citation like [1] and click **✓ check**, or click **✓ Check all citations** in the panel. WikiCheck downloads every source cited for that sentence and judges whether they back its overall statement. It looks at the sources together and at each part of the sentence. Exact wording doesn't matter, because a small AI model compares meaning as well as words.
+
+Each citation then gets a mark:
+
+| Mark | Meaning |
+|---|---|
+| **✓ Supported** | A source says the same thing, in meaning if not in the same words. |
+| **~ Partly supported** | The sources back part of the sentence, or say something close. |
+| **✗ Not confirmed** (grey) | WikiCheck couldn't find it in the readable text of the source. This does **not** mean the sentence is wrong. Paraphrases are sometimes missed, so open the source and check. |
+| **? Can't read** | The source couldn't be judged, and WikiCheck says why. Common reasons are a book, a paywall, a source not in English, a dead link or a page that needs JavaScript. These are not counted as wrong. |
+
+Click a mark to see the passage WikiCheck found, the best source for each part of the sentence, and a link to the source.
+
+**How much to trust it:** a ✓ was right in about 9 out of 10 hand-checked cases. Treat ✓ as "very likely fine" and grey ✗ as "worth a look", not as proof either way.
+
+**The first time** you check a source, Chrome asks you to let WikiCheck read data on all sites. Cited pages can be on any website, so it needs this permission to download them. The first check also downloads the AI model once (about 23 MB), so it takes a little longer.
+
+### Settings
+
+Click the WikiCheck icon in Chrome's toolbar to:
+
+- switch between **Quick check** and **Research** mode (Research adds highlights for [citation needed] claims, source-type tints and talk-page debates),
+- move the badge,
+- turn text highlighting on or off,
+- choose how far back to highlight recent edits.
+
+The **🗺 Map** button in the panel opens a side panel that shows the articles this one links to and from.
 
 ## Privacy
-Article data comes from the Wikipedia/Wikimedia APIs. Sources are downloaded only when you ask for a check. The AI model is downloaded once from Hugging Face (about 23 MB) and runs locally, so text never leaves your computer.
 
-## Layout
-- `background.js`, `scoring.js`: data fetching and scores (service worker)
-- `content.js`, `highlight.js`, `panel-style.js`, `domsignals.js`, `research.js`, `sources.js`: page UI
-- `match.js`, `claimcheck.js`, `verify.js`, `extract.js`, `semantic.js`, `offscreen.js`: claim check
-- `lib/`: transformers.js + ONNX Runtime (Apache-2.0) and pdf.js (Apache-2.0)
+- Article data comes from Wikipedia's and Wikimedia's public APIs.
+- Sources are downloaded only when you ask for a check. No cookies are sent, so you're never signed in on those sites. The cited site does see a visit from your IP address, as it would if you opened the link yourself.
+- The AI model is downloaded once from Hugging Face and runs on your computer. Article and source text never leave your browser.
+
+## For developers
+
+### Files
+
+- `background.js`, `scoring.js`: data fetching and the scores (service worker)
+- `content.js`, `highlight.js`, `panel-style.js`, `domsignals.js`, `research.js`, `sources.js`: the badge, panel and highlights on the page
+- `match.js`, `claimcheck.js`, `verify.js`, `extract.js`, `semantic.js`, `offscreen.js`: source checking
+- `popup.html`, `help.html`, `map.html`, `grant.html`: the settings popup, help page, link map and permission page
+- `lib/`: transformers.js with ONNX Runtime, and pdf.js (both Apache-2.0)
 - `dev/`: measurement and evaluation tools (not part of the build)
-- `devreload.js`: development self-reload hook. **Remove it, and the `devReload` handler in background.js, before a Chrome Web Store release.**
+- `tests/`: automatic tests
+- `devreload.js`: a development hook that reloads the extension. **Remove it, along with the `devReload` handler in `background.js`, before any Chrome Web Store release.**
 
-## Tests
+### Tests
 
-`npm install`, then `npm test` (unit tests, no network) and `npm run lint`. GitHub runs both on every push
-(`.github/workflows/ci.yml`) and also builds the zip to check that no test or key files end up in it.
+```sh
+npm install
+npm test        # unit tests, no network needed
+npm run lint    # checks the code for mistakes
+```
+
+GitHub runs these on every push (`.github/workflows/ci.yml`) and builds the zip to make sure no test files or keys end up in it. A green ✓ next to a commit on GitHub means everything passed. A red ✗ means something broke, and the **Actions** tab shows what.
+
+### Building
+
+`./build.sh` writes `dist/wikicheck-extension.zip`. The zip leaves out `dev/`, `tests/`, the build and test setup files, and any `.pem` or `.crx` key files. Never commit a `.pem` key file.
