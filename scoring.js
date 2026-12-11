@@ -308,6 +308,14 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   let z = -4.16;
   for (let k = 0; k < 6; k++) z += W[k] * (X[k] - MU[k]) / SD[k];
   const riskPct = 100 / (1 + Math.exp(-z)); // chance of showing reverted content for hours in the next 30 days
+  // Protection and watchers raise the risk estimate (they mark pages that attract vandalism). When they are a big part
+  // of why the score is low, say so, since readers expect a protected, watched page to be safer.
+  const targetZ = W[4] * (X[4] - MU[4]) / SD[4] + W[5] * (X[5] - MU[5]) / SD[5];
+  const bigWatch = (page.watchers || 0) >= 2000;
+  const reliabilityNote = targetZ < 0.4 ? null
+    : protEdit && bigWatch ? 'Popular vandalism target, but protected and closely watched, so bad edits are usually fixed fast.'
+      : protEdit ? 'Frequent vandalism target, but edit-protected, so new and anonymous accounts cannot change it.'
+        : 'Prominent page that attracts vandalism, but closely watched, so bad edits are usually fixed fast.';
   // Square root spreads the scale: 1% risk -> 90, 5% -> 78, 20% -> 55, 50% -> 29.
   let reliability = 100 * (1 - Math.sqrt(riskPct / 100));
   // Right now: an unreviewed newest edit with high revert risk lowers it further.
@@ -351,6 +359,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
     title: page.title,
     accuracy,
     reliability,
+    reliabilityNote,
     status,
     notes,
     disambig,
