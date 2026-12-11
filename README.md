@@ -24,3 +24,8 @@ Article data comes from the Wikipedia/Wikimedia APIs. Sources are downloaded onl
 - `lib/`: transformers.js + ONNX Runtime (Apache-2.0) and pdf.js (Apache-2.0)
 - `dev/`: measurement and evaluation tools (not part of the build)
 - `devreload.js`: development self-reload hook. **Remove it, and the `devReload` handler in background.js, before a Chrome Web Store release.**
+
+## Tests
+
+`npm install`, then `npm test` (unit tests, no network) and `npm run lint`. GitHub runs both on every push
+(`.github/workflows/ci.yml`) and also builds the zip to check that no test or key files end up in it.

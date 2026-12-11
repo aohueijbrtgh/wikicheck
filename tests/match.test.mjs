@@ -1,0 +1,53 @@
+// Unit tests for the text matcher (match.js). Run with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+await import('../match.js');
+const M = globalThis.WikiCheckMatch;
+
+const SRC = 'Marie Curie won the Nobel Prize in Physics in 1903, shared with Pierre Curie and Henri Becquerel. ' +
+  'She was the first woman to win a Nobel Prize. In 1911 she received a second Nobel Prize, this time in Chemistry, ' +
+  'for her discovery of the elements polonium and radium. She remains the only person to win Nobel Prizes in two sciences. ' +
+  'Curie was born in Warsaw in 1867 and moved to Paris in 1891 to continue her studies at the University of Paris.';
+
+test('splitSentences keeps normal sentences apart', () => {
+  const s = M.splitSentences('The first sentence ends here. The second one starts after it.').map((x) => x.text);
+  assert.deepEqual(s, ['The first sentence ends here.', 'The second one starts after it.']);
+});
+
+test('splitSentences rejoins a sentence broken across lines', () => {
+  const s = M.splitSentences('The cat sat on the mat and then it\nwent home to sleep. A new one.').map((x) => x.text);
+  assert.equal(s[0], 'The cat sat on the mat and then it went home to sleep.');
+});
+
+test('a claim stated in the source is Supported', () => {
+  const m = M.match('Curie won the Nobel Prize in Physics in 1903.', M.prepare(SRC));
+  assert.equal(M.verdict(m, 'html').cls, 'good');
+});
+
+test('an unrelated claim is Not confirmed (grey), not called false', () => {
+  const m = M.match('The Eiffel Tower was finished in 1889 for the World Fair held in Paris.', M.prepare(SRC.repeat(2)));
+  const v = M.verdict(m, 'html');
+  assert.equal(v.cls, 'bad');
+  assert.equal(v.label, 'Not confirmed');
+});
+
+test('a figure the source never mentions is flagged', () => {
+  const m = M.match('Curie won the Nobel Prize in Physics in 1907.', M.prepare(SRC));
+  assert.ok((m.missingFigures || []).some((t) => t.raw === '1907'));
+  assert.notEqual(M.verdict(m, 'html').cls, 'good');
+});
+
+test('a very short page gives "Little article text" instead of a verdict', () => {
+  const m = M.match('The Eiffel Tower was finished in 1889 for the World Fair held in Paris.', M.prepare('Cookie settings. Accept all.'));
+  assert.equal(M.verdict(m, 'html').label, 'Little article text');
+});
+
+test('the AI score combines word match and meaning', () => {
+  const base = { score: 0.3, total: 10, missingFigures: [], numsInPassage: [], prose: 1000 };
+  assert.ok(M.withAI(base, 0.9).score > M.TA.good);
+  assert.ok(M.withAI(base, 0.1).score < M.TA.mid);
+});
+
+test('thresholds stay at the chosen balanced setting', () => {
+  assert.deepEqual(M.TA, { good: 0.64, mid: 0.56 });
+});

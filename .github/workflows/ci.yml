@@ -1,0 +1,32 @@
+# Runs on every push to GitHub. A green check means the tests passed; a red X means something broke.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install test tools
+        run: npm install --no-audit --no-fund
+      - name: Check the code for mistakes (lint)
+        run: npm run lint
+      - name: Run the tests
+        run: npm test
+      - name: Build the extension zip
+        run: |
+          sh build.sh
+          if unzip -l dist/wikicheck-extension.zip | grep -E '\.pem$|tests/|node_modules/|\.github/'; then
+            echo "The zip contains files that must not ship"; exit 1
+          fi

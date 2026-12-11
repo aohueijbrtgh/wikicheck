@@ -1,0 +1,40 @@
+// Runs the background service worker with a fake Chrome and fake Wikipedia replies (no network),
+// then checks that an article analysis comes back with a reliability score.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+let listener;
+const store = {};
+const area = { get: async (k) => (k == null ? store : typeof k === 'string' ? { [k]: store[k] } : {}), set: async (o) => Object.assign(store, o), remove: async () => {} };
+globalThis.chrome = {
+  runtime: { onMessage: { addListener: (f) => (listener = f) }, onInstalled: { addListener() {} }, getManifest: () => ({ version: 'test' }), getURL: (x) => x, reload() {} },
+  storage: { session: area, local: area, sync: { get: (d, cb) => cb(d), set() {} } },
+  offscreen: {}, tabs: {}, sidePanel: { setPanelBehavior() {} }, permissions: { contains: async () => true }
+};
+const now = Date.now();
+const revs = Array.from({ length: 30 }, (_, i) => ({ revid: 1000 - i, parentid: 999 - i, user: i < 6 ? 'Alice' : 'User' + (i % 4), userid: 5, timestamp: new Date(now - i * 3600e3).toISOString(), comment: 'edit', size: 50000 + i, tags: [] }));
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  const json = (o) => ({ ok: true, status: 200, json: async () => o, headers: new Map() });
+  if (u.includes(':predict')) return json(u.includes('articlequality') ? { output: { probabilities: { Stub: 0.1, B: 0.9 }, prediction: 'B' } } : { output: { probabilities: { true: 0.1, false: 0.9 } } });
+  if (u.includes('list=users')) return json({ query: { users: [{ name: 'Alice', editcount: 5000, groups: ['user', 'autoconfirmed', 'extendedconfirmed'], registration: '2010-01-01T00:00:00Z' }] } });
+  if (u.includes('action=compare')) return json({ compare: { body: '<tr><td class="diff-addedline"><div>Some <ins class="diffchange">added text here.</ins></div></td></tr>' } });
+  if (u.includes('prop=info')) return json({ query: { pages: [{ ns: 0, title: 'Test', pageid: 1, length: 50000, watchers: 100, protection: [], revisions: revs, pageprops: {} }] } });
+  return json({ query: { pages: [] } });
+};
+
+await import('../background.js');
+const send = (msg) => new Promise((res) => { const r = listener(msg, { url: 'https://en.wikipedia.org/wiki/Test' }, res); if (!r) res(null); });
+
+test('analysing an article returns a reliability score', async () => {
+  const a = await send({ type: 'analyze', payload: { host: 'en.wikipedia.org', title: 'Test', revid: 1000, recentDays: 7, dom: {} } });
+  assert.ok(a && a.ok, 'analysis succeeded: ' + (a && a.error));
+  const r = a.result.reliability;
+  assert.ok(typeof r === 'number' && r >= 0 && r <= 100, 'score between 0 and 100, got ' + r);
+  assert.ok(Array.isArray(a.result.reliabilityBreakdown) && a.result.reliabilityBreakdown.length > 0);
+});
+
+test('the talk-page request answers without crashing', async () => {
+  const t = await send({ type: 'talk', payload: { host: 'en.wikipedia.org', title: 'Test' } });
+  assert.ok(t !== undefined);
+});
