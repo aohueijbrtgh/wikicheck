@@ -6,7 +6,7 @@ export const EXPLAIN = {
     'quality (30%), mostly from Wikipedia\'s own grade (Featured, Good, B, C), with a quarter from the Wikimedia article quality model as a check on old grades (half when it rates the article far below its grade) ' +
     '(15% for Start and Stub articles or ungraded ones, because a short article is not a wrong one and the model mostly repeats Sourcing); ' +
     'sourcing (35%), from citation density, the share of body paragraphs with at least one citation, and how many claims are tagged [citation needed]; ' +
-    'source quality (15%), which drops smoothly (at most 60 points) when citations point to sites Wikipedia\'s perennial sources list (WP:RSP) rates unreliable, deprecated or blacklisted; ' +
+    'source quality (15%), which drops smoothly (at most 60 points) when citations point to sites Wikipedia\'s perennial sources list (WP:RSP) rates unreliable, deprecated or blacklisted (counted among the refs whose site is on that list); ' +
     'and cleanliness (20%), which drops for [dubious]-style tags and cleanup or dispute banners. Parts that cannot be measured are left out rather than guessed. ' +
     'If the newest edits look like vandalism and nobody has reviewed them yet, the score takes an extra penalty because the text you see may be wrong. ' +
     'It measures how well the article is sourced and maintained, not whether every fact is true.',
@@ -176,7 +176,7 @@ export function exposureStats(allRevs, now) {
       open = null;
     }
     if ((r.tags || []).includes(REVERTED_TAG)) {
-      const anon = !!(r.anon || r.temp || /^~\d{4}-/.test(r.user || ''));
+      const anon = !!(r.anon || r.temp || isTempName(r.user));
       const w = anon ? 1 : 0.5;
       reverted += w;
       if (open == null) { open = ts; openWeight = w; } else openWeight = Math.max(openWeight, w);
@@ -193,6 +193,11 @@ export function exposureStats(allRevs, now) {
     reverted,
     medianMinutes: durations.length ? Math.round(durations[durations.length >> 1] / 60e3) : null
   };
+}
+
+// Temporary accounts are named like ~2025-12345-67.
+export function isTempName(u) {
+  return typeof u === 'string' && /^~\d{4}-/.test(u);
 }
 
 const fmtDuration = (min) => (min == null ? 'n/a' : min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} days`);
@@ -370,7 +375,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
       { label: 'Quality grade', value: cls ? cls.toUpperCase() + '-class' : 'Not graded', score: cls ? CLASS_SCORE[cls] : null },
       { label: 'ML quality model', value: articleQuality?.score != null ? `${Math.round(articleQuality.score * 100)}/100` : 'Unavailable', score: articleQuality?.score != null ? Math.round(articleQuality.score * 100) : null },
       { label: 'Sourcing', value: `${refs} refs (${refsPer1k.toFixed(1)} per 1k words)${citedShare != null ? `, ${Math.round(citedShare * 100)}% of body paragraphs cited` : ''}${cn ? `, ${cn} citation needed` : ''}`, score: Math.round(sourcing) },
-      { label: 'Source quality (WP:RSP)', value: src && src.checked ? `${src.bad} of ${src.checked} checked refs unreliable${src.deprecated ? ` (${src.deprecated} deprecated/blacklisted)` : ''}, ${src.good} generally reliable` : 'Not checked', score: sourceQuality == null ? null : Math.round(sourceQuality) },
+      { label: 'Source quality (WP:RSP)', value: src && src.checked ? `${src.bad} of ${src.checked} refs found on the list rated unreliable${src.deprecated ? ` (${src.deprecated} deprecated/blacklisted)` : ''}, ${src.good} generally reliable` : 'Not checked', score: sourceQuality == null ? null : Math.round(sourceQuality) },
       { label: 'Cleanliness', value: englishWiki ? `${dom.inlineFlags || 0} dubious/unclear tags, ${dom.banners || 0} cleanup banners${dom.disputed ? ', accuracy or neutrality disputed' : ''}` : 'Not checked (English Wikipedia only)', score: cleanliness == null ? null : Math.round(cleanliness) },
       ...(vandalPenalty ? [{ label: 'Live suspicious edits', value: `-${vandalPenalty} penalty`, score: null }] : [])
     ],

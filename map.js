@@ -1,3 +1,4 @@
+import { mwFetch } from './wikiapi.js';
 // WikiCheck link map (Chrome side panel): the articles the current one links to and the ones that
 // link back, as a small force-directed graph. Free MediaWiki API only.
 const CLASS_SCORE = { fa: 97, fl: 95, a: 88, ga: 85, b: 70, c: 55, start: 38, stub: 22, list: 60 };
@@ -25,13 +26,8 @@ let viewMoved = false; // set once you pan or zoom, so the map stops refitting i
 let loadSeq = 0;
 
 // ---------- data ----------
-async function mw(host, params) {
-  const u = new URL(`https://${host}/w/api.php`);
-  for (const [k, v] of Object.entries({ format: 'json', formatversion: '2', origin: '*', ...params })) u.searchParams.set(k, v);
-  const r = await fetch(u, { headers: { 'Api-User-Agent': `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension; link map)` }, signal: AbortSignal.timeout(12000) });
-  if (!r.ok) throw new Error(`API ${r.status}`);
-  return r.json();
-}
+const MAP_UA = `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension; link map)`;
+const mw = (host, params) => mwFetch(`https://${host}/w/api.php`, params, MAP_UA);
 const chunks = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 
 function parseTab(tab) {

@@ -26,7 +26,7 @@
   // Research: adds editor tags, source types, source age, disputes and talk page debates.
   const quick = () => settings.mode !== 'research';
   const revid = (() => {
-    for (const sc of document.querySelectorAll('script')) {
+    for (const sc of document.head.querySelectorAll('script:not([src])')) { // MediaWiki's page config is inline in <head>
       const m = sc.textContent.match(/"wgCurRevisionId":(\d+)/);
       if (m) return m[1];
     }
