@@ -56,7 +56,7 @@ After **Check all**, the badge at the top shows a summary such as **✓ 68% supp
 
 **How much to trust it:** a ✓ was right in about 9 out of 10 hand-checked cases. Treat ✓ as "very likely fine" and grey ✗ as "worth a look", not as proof either way.
 
-**The first time** you check a source, WikiCheck opens a tab with an **Allow source checks** button. Click it, and Chrome asks you to let WikiCheck read data on all sites. Cited pages can be on any website, so it needs this permission to download them. Then go back to the article and check again. The first check also downloads the AI model once (about 23 MB), so it takes a little longer.
+**The first time** you check a source, WikiCheck opens a tab with an **Allow source checks** button. Click it, and Chrome asks you to let WikiCheck read data on all sites. Cited pages can be on any website, so it needs this permission to download them. Then go back to the article and check again. The first check also downloads the AI model once (about 23 MB, see [The AI model](#the-ai-model)), so it takes a little longer.
 
 ### Settings
 
@@ -70,6 +70,22 @@ Click the WikiCheck icon in Chrome's toolbar to:
 - **Forget saved checks**.
 
 The **🗺 Map** button next to the badge opens Chrome's side panel with a map of the articles this one links to and from. Bigger dots are mentioned more often in the article.
+
+## The AI model
+
+Source checks use one small AI model, which compares the meaning of the sentence with passages from the source:
+
+| | |
+|---|---|
+| Model | [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) by sentence-transformers, in the ready-to-run [Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) version (8-bit, `onnx/model_quantized.onnx`) |
+| What it does | Turns each piece of text into a list of numbers that captures its meaning, so WikiCheck can tell how close two pieces of text are. It doesn't write or generate text. |
+| Licence | Apache 2.0 |
+| Downloaded from | Hugging Face (`huggingface.co/Xenova/all-MiniLM-L6-v2`), the first time you check a source |
+| Size | about 23 MB |
+| Stored in | Chrome's cache for the extension (named `transformers-cache`), so it's downloaded only once. It goes away when you remove WikiCheck. |
+| Runs with | [Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1 (Apache 2.0) and ONNX Runtime Web (MIT), both included in `lib/`, so only the model itself is downloaded |
+
+The model runs on your computer. Article and source text are never sent to Hugging Face or anywhere else.
 
 ## Privacy
 
@@ -89,7 +105,7 @@ The **🗺 Map** button next to the badge opens Chrome's side panel with a map o
 - `match.js`, `claimcheck.js`, `verify.js`, `extract.js`, `semantic.js`, `offscreen.js`: source checking
 - `popup.*`, `help.*`, `map.*`, `grant.*`: the settings popup, help page, link map and permission page
 - `icons/`: the extension's icons
-- `lib/`: transformers.js with ONNX Runtime, and pdf.js (both Apache-2.0)
+- `lib/`: Transformers.js (Apache-2.0) with ONNX Runtime Web (MIT), and pdf.js (Apache-2.0), each with its licence file
 - `tests/`: automatic tests
 - `devreload.js`: a development hook that reloads the extension. `./build.sh --release` leaves it out, so use that build for the Chrome Web Store.
 
