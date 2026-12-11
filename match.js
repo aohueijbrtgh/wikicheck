@@ -349,7 +349,7 @@ globalThis.WikiCheckMatch = (() => {
     if (m.prose != null && m.prose < T.minProse && !abstractOnly) return { cls: 'unk', label: 'Little article text', note: 'Only a little article text could be read from this page (it may load its text with JavaScript or sit behind a cookie or sign-in wall), so a miss here means little.' };
     if (m.score >= t.mid) return { cls: 'mid', label: 'Partly supported', note: 'The source covers some of this, or says something close. It may support only part of the sentence.' + figNote };
     if (abstractOnly) return { cls: 'unk', label: 'Not in the abstract', note: 'Only the abstract could be read, and it doesn\'t cover this sentence. The full paper may.' };
-    return { cls: 'bad', label: 'Not found in the source', note: (m.ai ? 'No passage in the readable text says this, in these words or others. The source may still support it in a part that couldn\'t be read, so open it and check.' : 'The sentence\'s key terms don\'t appear together anywhere in the source. Often the source just words it differently, so open it and check.') + figNote };
+    return { cls: 'bad', label: 'Not confirmed', note: (m.ai ? 'WikiCheck couldn\'t find this in the readable text of the source. That doesn\'t mean it\'s wrong: paraphrases are sometimes missed, so open the source and check.' : 'The sentence\'s key terms don\'t appear together anywhere in the source. Often the source just words it differently, so open it and check.') + figNote };
   }
   const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

@@ -349,7 +349,7 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
     const c = lastCheck;
     if (!c) return `${WikiCheckVerify.total()} citations. Downloads each cited source once; can take a minute.`;
     if (c.needPermission) return 'Allow source checks in the tab that just opened, then try again.';
-    const parts = `✓ ${c.good || 0} matched · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not found · ? ${c.unk || 0} can't be read`;
+    const parts = `✓ ${c.good || 0} matched · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not confirmed · ? ${c.unk || 0} can't be read`;
     const why = Object.entries(c.why || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ');
     const tail = c.finished && why ? `. Can't read (not counted as wrong): ${why}.` : '';
     return c.finished ? `Done: ${parts}${tail}` : `Checking ${c.done} of ${c.total}… ${parts}`;

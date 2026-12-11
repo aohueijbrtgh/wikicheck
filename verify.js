@@ -297,7 +297,7 @@ globalThis.WikiCheckVerify = (() => {
 
   // ---------- check all ----------
   const SYMBOL = { good: '✓', mid: '~', bad: '✗', unk: '?' };
-  const TITLE = { good: 'Supported by the cited source(s)', mid: 'Partly supported', bad: 'Not found in the cited source(s)', unk: "Can't read the source" };
+  const TITLE = { good: 'Supported by the cited source(s)', mid: 'Partly supported', bad: 'Not confirmed by the readable source text', unk: "Can't read the source" };
   function badge(sup, r) {
     if (!r || !r.v || r.v.label === 'needs permission') return;
     let b = sup.nextElementSibling;

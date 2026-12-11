@@ -36,8 +36,23 @@ globalThis.WikiCheckClaim = (() => {
     const c = M.claimFor(sup);
     if (!c) return { c: null, sups: [sup] };
     const block = sup.closest('p, li, dd, dt, td, th, blockquote, figcaption, caption') || sup.parentElement;
-    const sups = [...block.querySelectorAll('sup.reference')].filter((s) => s === sup || (M.claimFor(s)?.claim === c.claim));
-    return { c, sups };
+    // Citations inside the same sentence belong together too ("…surgeons,[57] including to obviate amputations…[59]"):
+    // a claim that contains another one takes in its citations, and the longest claim is judged against all of them.
+    const all = [...block.querySelectorAll('sup.reference')].map((s) => ({ s, c: s === sup ? c : M.claimFor(s) })).filter((x) => x.c && x.c.claim);
+    let cur = c;
+    let group = new Set([sup]);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const x of all) {
+        if (group.has(x.s)) continue;
+        if (x.c.claim.includes(cur.claim) || cur.claim.includes(x.c.claim)) {
+          group.add(x.s);
+          if (x.c.claim.length > cur.claim.length) cur = x.c;
+          changed = true;
+        }
+      }
+    }
+    return { c: cur, sups: all.map((x) => x.s).filter((s) => group.has(s)) };
   }
 
   // Scores one piece of text against one source: word match, then the sentence model on the best passages.
