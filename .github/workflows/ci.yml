@@ -30,6 +30,7 @@ jobs:
           if unzip -l dist/wikicheck-extension.zip | grep -E '\.pem$|tests/|node_modules/|\.github/'; then
             echo "The zip contains files that must not ship"; exit 1
           fi
+          cp dist/wikicheck-extension.zip dist/wikicheck-extension-dev.zip
           sh build.sh --release
           if unzip -l dist/wikicheck-extension.zip | grep -E 'devreload|\.pem$|tests/|node_modules/|\.github/'; then
             echo "The release zip contains files that must not ship"; exit 1
@@ -37,3 +38,11 @@ jobs:
           if unzip -p dist/wikicheck-extension.zip background.js manifest.json | grep -q devReload\|devreload; then
             echo "The release zip still has the dev reload hook"; exit 1
           fi
+      - name: Keep the zips (Actions run page > Artifacts; unzip, then unzip the inner zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: wikicheck-${{ github.sha }}
+          path: |
+            dist/wikicheck-extension.zip
+            dist/wikicheck-extension-dev.zip
+          retention-days: 14
