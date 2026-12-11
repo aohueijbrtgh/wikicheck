@@ -3,9 +3,10 @@
 export const EXPLAIN = {
   accuracy:
     'Accuracy (0 to 100, higher is better) estimates how trustworthy the article\'s content is right now. It blends: ' +
-    'quality (30%), from Wikipedia\'s own grade (Featured, Good, B, C, Start, Stub) and the Wikimedia article quality model; ' +
+    'quality (30%), mostly from Wikipedia\'s own grade (Featured, Good, B, C), with a quarter from the Wikimedia article quality model as a check on old grades (half when it rates the article far below its grade) ' +
+    '(15% for Start and Stub articles or ungraded ones, because a short article is not a wrong one and the model mostly repeats Sourcing); ' +
     'sourcing (35%), from citation density, the share of body paragraphs with at least one citation, and how many claims are tagged [citation needed]; ' +
-    'source quality (15%), which drops when citations point to sites Wikipedia\'s perennial sources list (WP:RSP) rates unreliable, deprecated or blacklisted; ' +
+    'source quality (15%), which drops smoothly (at most 60 points) when citations point to sites Wikipedia\'s perennial sources list (WP:RSP) rates unreliable, deprecated or blacklisted; ' +
     'and cleanliness (20%), which drops for [dubious]-style tags and cleanup or dispute banners. Parts that cannot be measured are left out rather than guessed. ' +
     'If the newest edits look like vandalism and nobody has reviewed them yet, the score takes an extra penalty because the text you see may be wrong. ' +
     'It measures how well the article is sourced and maintained, not whether every fact is true.',
@@ -204,18 +205,28 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
 
   // ----- Accuracy -----
   const cls = assessmentClass(page);
-  let qualityParts = [];
-  if (cls) qualityParts.push(CLASS_SCORE[cls]);
-  if (articleQuality?.score != null) qualityParts.push(clamp(articleQuality.score * 100));
+  const mlQuality = articleQuality?.score != null ? clamp(articleQuality.score * 100) : null;
   const words = dom.words || 0;
   const refs = dom.refs || 0;
   const refsPer1k = words > 0 ? (refs / words) * 1000 : 0;
+  // Quality leans on Wikipedia's own grade. The ML model mostly measures length and references, which Sourcing
+  // already covers, so it only adds a quarter (a check on old grades) or stands in when there is no grade.
   let quality;
-  if (qualityParts.length) quality = qualityParts.reduce((a, b) => a + b, 0) / qualityParts.length;
+  // When the model rates the article far below its grade (an old grade the article no longer earns), it counts half.
+  if (cls && mlQuality != null) {
+    const mlShare = CLASS_SCORE[cls] - mlQuality > 30 ? 0.5 : 0.25;
+    quality = (1 - mlShare) * CLASS_SCORE[cls] + mlShare * mlQuality;
+  }
+  else if (cls) quality = CLASS_SCORE[cls];
+  else if (mlQuality != null) quality = mlQuality;
   else quality = clamp(20 + Math.min(words, 6000) / 100 + Math.min(refs, 80) * 0.4); // rough fallback
+  // Stub and Start grades say an article is short, not that it is wrong, and without a grade Quality mostly repeats
+  // Sourcing. In those cases Quality counts half as much (15% instead of 30%).
+  const qualityWeight = cls && !['stub', 'start'].includes(cls) ? 0.3 : 0.15;
   // Verifiability: citation density (saturates at 8 refs per 1,000 words, and needs a few refs at all),
   // the share of body paragraphs that carry a citation, and the share of claims tagged [citation needed].
-  const density = words < 80 ? 50 : clamp(refsPer1k * 12.5) * Math.min(1, refs / 5);
+  // A short article needs fewer refs: about one per 200 words, between 2 and 5.
+  const density = words < 80 ? 50 : clamp(refsPer1k * 12.5) * Math.min(1, refs / Math.max(2, Math.min(5, words / 200)));
   const paras = dom.paras || null;
   const citedShare = paras && paras.body >= 3 ? paras.cited / paras.body : null;
   const cn = dom.citationNeeded || 0;
@@ -237,11 +248,14 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   const src = dom.sources || null;
   let sourceQuality = null;
   if (src && src.checked >= 3) {
-    const badShare = src.bad / src.checked;
+    // Smooth, capped penalty. Four extra neutral refs are added to the count so a single bad ref among a
+    // handful checked does not sink the score: 1 bad of 4 costs about 24 points, half bad costs about 45, at most 60.
+    const badShare = src.bad / (src.checked + 4);
     const goodShare = src.good / src.checked;
-    sourceQuality = clamp(85 + goodShare * 15 - badShare * 250 - Math.min(20, (src.deprecated || 0) * 4));
+    const badPenalty = 60 * (1 - Math.exp(-4 * badShare));
+    sourceQuality = clamp(85 + goodShare * 15 - badPenalty - Math.min(20, (src.deprecated || 0) * 4));
   }
-  let accuracy = blend([[quality, 0.3], [sourcing, 0.35], [sourceQuality, 0.15], [cleanliness, 0.2]]);
+  let accuracy = blend([[quality, qualityWeight], [sourcing, 0.35], [sourceQuality, 0.15], [cleanliness, 0.2]]);
 
   // ----- Suspicious live edits -----
   // Revert risk alone is noisy for brand new accounts, so a high score only counts as
