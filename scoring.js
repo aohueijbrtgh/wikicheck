@@ -226,7 +226,8 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   // Verifiability: citation density (saturates at 8 refs per 1,000 words, and needs a few refs at all),
   // the share of body paragraphs that carry a citation, and the share of claims tagged [citation needed].
   // A short article needs fewer refs: about one per 200 words, between 2 and 5.
-  const density = words < 80 ? 50 : clamp(refsPer1k * 12.5) * Math.min(1, refs / Math.max(2, Math.min(5, words / 200)));
+  // Under 80 words there is too little text to measure density: neutral 50, plus 25 per ref (2 refs = full marks).
+  const density = words < 80 ? Math.min(100, 50 + 25 * refs) : clamp(refsPer1k * 12.5) * Math.min(1, refs / Math.max(2, Math.min(5, words / 200)));
   const paras = dom.paras || null;
   const citedShare = paras && paras.body >= 3 ? paras.cited / paras.body : null;
   const cn = dom.citationNeeded || 0;
