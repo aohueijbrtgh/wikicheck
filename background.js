@@ -497,6 +497,8 @@ async function analyze(p) {
   });
   result.liftwingAvailable = revs[0]._rr != null || aq != null;
   result.windowEdits = eligible.length;
+  // Edits in the window that aren't highlighted (bots, reverted edits and their reverts), so the panel doesn't say "no edits".
+  result.windowSkipped = p.oldid || recentDays <= 0 ? 0 : allRevs.filter((r) => now - Date.parse(r.timestamp) < recentDays * 86400e3).length - eligible.length;
   result.windowCapped = eligible.length > HL_MAX;
   // 200 revisions may not reach back the whole window on very busy articles.
   const oldest = allRevs[allRevs.length - 1];

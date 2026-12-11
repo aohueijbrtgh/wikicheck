@@ -326,7 +326,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   else if (tail.length) status = { level: 'ok', text: 'Recent edits look normal (not yet reviewed)' };
   else status = { level: 'ok', text: 'No unreviewed recent edits' };
 
-  if (exp.edits < 20) notes.push(`Only ${exp.edits} edit${exp.edits === 1 ? '' : 's'} in the last year, so Reliability has little history to go on.`);
+  if (exp.edits < 20) notes.push(`${exp.edits ? `Only ${exp.edits} edit${exp.edits === 1 ? '' : 's'}` : 'No edits'} in the last year, so Reliability has little history to go on.`);
   if (!englishWiki) notes.push('Quality grades, cleanup banners and [citation needed] tags are only read on English Wikipedia, so Accuracy here leans on sourcing and the quality model.');
   if (disambig) notes.push('This is a disambiguation page, so scores are not very meaningful.');
   if (latestRR == null && articleQuality == null) notes.push('Wikimedia\'s machine learning service did not respond, so scores use page data only.');
@@ -353,6 +353,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
     reliability,
     status,
     notes,
+    disambig,
     explain: EXPLAIN,
     accuracyBreakdown: [
       { label: 'Quality grade', value: cls ? cls.toUpperCase() + '-class' : 'Not graded', score: cls ? CLASS_SCORE[cls] : null },

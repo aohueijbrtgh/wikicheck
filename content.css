@@ -51,7 +51,7 @@ html.skin-theme-clientpref-night ::highlight(wc-type-none) { background-color: r
 html.skin-theme-clientpref-night .wc-age-chip { background: #3f3018; color: #e8a33a; }
 
 /* source check results next to each [n] */
-.wc-vb { display: inline-block; min-width: 1.1em; margin: 0 1px 0 0; padding: 0 3px; border-radius: 3px; font: 700 10px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+.wc-vb { display: inline; min-width: 1.1em; margin: 0 1px 0 0; padding: 0 3px; border-radius: 3px; font: 700 10px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   text-align: center; vertical-align: super; cursor: pointer; color: #fff; }
 .wc-vb-good { background: #14866d; } .wc-vb-mid { background: #c27c0e; } .wc-vb-bad { background: #72777d; } .wc-vb-unk { background: #a2a9b1; }
 ::highlight(wc-claim) { background-color: rgba(51, 102, 204, .28); }

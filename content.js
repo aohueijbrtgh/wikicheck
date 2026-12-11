@@ -226,6 +226,16 @@
       return;
     }
     const r = lastResult;
+    if (r.disambig) {
+      // A list of links to other articles: there is nothing to score.
+      chips.forEach((c) => (c.hidden = true));
+      alert.hidden = false;
+      alert.className = 'alert ok';
+      alert.textContent = 'Disambiguation page: not scored';
+      alert.title = 'This page only lists articles with similar names, so WikiCheck does not score it. Open one of the articles to see its scores.';
+      badge.querySelectorAll('.srcchip, .sumchip').forEach((e) => (e.hidden = true));
+      return;
+    }
     chips.forEach((c) => (c.hidden = false));
     chips[0].className = `chip ${tone(r.accuracy)}`;
     chips[0].querySelector('b').textContent = r.accuracy;
@@ -287,6 +297,11 @@
     }
     if (!lastResult) { panel.innerHTML = '<p class="muted">Checking this article…</p>'; return; }
     const r = lastResult;
+    if (r.disambig) {
+      panel.innerHTML = `<div class="hd"><b>WikiCheck</b><span class="muted small">${esc(r.title)}</span></div>
+        <p>This is a disambiguation page: it only lists articles with similar names, so WikiCheck doesn't score it. Open one of the articles to see its scores.</p>`;
+      return;
+    }
     const edits = r.recentEdits.length
       ? r.recentEdits.map((e) => `<li class="${e.suspicious ? 'sus' : e.watch ? 'watch' : ''}">
           <div><b>${esc(e.user || 'hidden')}</b>${e.anon ? ' <span class="tag">anon/temp</span>' : e.editCount != null ? ` <span class="tag">${e.editCount.toLocaleString()} edits</span>` : ''}
@@ -320,7 +335,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
 <button class="key flag" data-kind="flag" title="Claims editors tagged [citation needed], [dubious] and similar. Click to jump to the next one." ${hlCounts.flag ? '' : 'disabled'}><span class="sw"></span>Tagged by editors <b>${hlCounts.flag}</b></button>
           <button class="key src" data-kind="src" title="Sentences backed by sites Wikipedia rates unreliable. Click to jump to the next one." ${hlCounts.src ? '' : 'disabled'}><span class="sw"></span>Unreliable sources <b>${srcResult ? srcResult.bad : 0}</b></button>
         </div>
-        ${settings.highlights && !hlCounts.sus && !hlCounts.recent && !hlCounts.flag ? `<div class="note">Nothing to highlight here. ${oldid ? 'You are viewing an old revision, so recent edits are not highlighted.' : r.windowEdits ? `${r.windowEdits} recent edit${r.windowEdits > 1 ? 's' : ''} only changed references, links or formatting, which can't be shown in the text.` : `No edits in the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}. You can widen the window in the toolbar popup.`}</div>` : ''}
+        ${settings.highlights && !hlCounts.sus && !hlCounts.recent && !hlCounts.flag ? `<div class="note">Nothing to highlight here. ${oldid ? 'You are viewing an old revision, so recent edits are not highlighted.' : r.windowEdits ? `${r.windowEdits} recent edit${r.windowEdits > 1 ? 's' : ''} only changed references, links or formatting, which can't be shown in the text.` : r.windowSkipped > 0 ? `No edits by people to show from the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}: the ${r.windowSkipped} edit${r.windowSkipped > 1 ? 's' : ''} in that time ${r.windowSkipped > 1 ? 'were' : 'was'} by bots or reverted, which aren't highlighted.` : `No edits in the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}. You can widen the window in the toolbar popup.`}</div>` : ''}
         ${r.windowCapped ? `<div class="muted small">This article had ${r.windowEdits} edits in the window; the newest 60 are highlighted.</div>` : ''}
         ${r.windowShort ? `<div class="muted small">This article is so busy that its last 200 edits don't reach back the full ${settings.recentDays} days, so older edits in the window aren't shown.</div>` : ''}
         <div class="muted small">Click a color to jump to the next one. Hover a highlight to see what changed and who did it; Alt+click opens the diff.</div>
