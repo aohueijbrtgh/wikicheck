@@ -148,6 +148,7 @@
     <button class="badge loading" part="badge" title="WikiCheck: click for details">
       <span class="chip"><span class="dot"></span><span class="lbl">Accuracy</span><b class="acc">…</b></span>
       <span class="chip"><span class="dot"></span><span class="lbl">Reliability</span><b class="rel">…</b></span>
+      <span class="relchip" hidden></span>
       <span class="alert" hidden></span>
       <span class="srcchip" hidden></span>
       <span class="srcchip dispchip" hidden></span>
@@ -217,6 +218,7 @@
     badge.classList.remove('loading');
     const chips = badge.querySelectorAll('.chip');
     const alert = badge.querySelector('.alert');
+    badge.querySelector('.relchip').hidden = true; // shown again below when it applies
     if (lastError) {
       chips.forEach((c) => (c.hidden = true));
       alert.hidden = false;
@@ -243,6 +245,11 @@
     chips[1].className = `chip ${tone(r.reliability)}`;
     chips[1].querySelector('b').textContent = r.reliability;
     chips[1].title = REL_TIP(r.reliability, r.reliabilityNote);
+    // Shown on the badge so readers see why a protected, watched page scores low without opening the panel.
+    const rc = badge.querySelector('.relchip');
+    rc.hidden = !r.reliabilityTag;
+    rc.textContent = r.reliabilityTag || '';
+    rc.title = r.reliabilityNote ? `Why Reliability is low: ${r.reliabilityNote}` : '';
     if (r.status.short) {
       alert.hidden = false;
       alert.className = `alert ${r.status.level}`;
