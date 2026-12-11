@@ -210,7 +210,7 @@
   const tone = (s) => (s >= 75 ? 'good' : s >= 50 ? 'mid' : 'bad');
   // One-line hover help for the two scores (badge chips and panel boxes).
   const ACC_TIP = (n) => `Accuracy ${n}/100: how well written and well sourced the article is (quality rating, citations, unreliable sources, cleanup tags). Click for the breakdown.`;
-  const REL_TIP = (n) => `Reliability ${n}/100: how unlikely the article is to show vandalism in the next 30 days (past reverts, how busy and anonymous editing is). Click for the breakdown.`;
+  const REL_TIP = (n, note) => `Reliability ${n}/100: how unlikely the article is to show vandalism in the next 30 days (past reverts, how busy and anonymous editing is).${note ? ' ' + note : ''} Click for the breakdown.`;
 
   function renderBadge() {
     if (!lastResult && !lastError) return; // the talk page can answer before the scores do
@@ -242,7 +242,7 @@
     chips[0].title = ACC_TIP(r.accuracy);
     chips[1].className = `chip ${tone(r.reliability)}`;
     chips[1].querySelector('b').textContent = r.reliability;
-    chips[1].title = REL_TIP(r.reliability);
+    chips[1].title = REL_TIP(r.reliability, r.reliabilityNote);
     if (r.status.short) {
       alert.hidden = false;
       alert.className = `alert ${r.status.level}`;
@@ -324,8 +324,9 @@
         <a class="btn" href="${esc(r.lastGood.compareUrl)}" target="_blank">See what changed since</a></div></div>` : ''}
       <div class="scores">
         <div class="score ${tone(r.accuracy)}" title="${esc(ACC_TIP(r.accuracy).replace(' Click for the breakdown.', ' The breakdown is below.'))}"><div class="num">${r.accuracy}</div><div>Accuracy</div></div>
-        <div class="score ${tone(r.reliability)}" title="${esc(REL_TIP(r.reliability).replace(' Click for the breakdown.', ' The breakdown is below.'))}"><div class="num">${r.reliability}</div><div>Reliability</div></div>
+        <div class="score ${tone(r.reliability)}" title="${esc(REL_TIP(r.reliability, r.reliabilityNote).replace(' Click for the breakdown.', ' The breakdown is below.'))}"><div class="num">${r.reliability}</div><div>Reliability</div></div>
       </div>
+      ${r.reliabilityNote ? `<p class="note">🛡 Reliability: ${esc(r.reliabilityNote)}</p>` : ''}
       ${r.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('')}
       <div class="legend">
         <label class="toggle"><input type="checkbox" class="hl-toggle" ${settings.highlights ? 'checked' : ''}> Highlight text in the article</label>
