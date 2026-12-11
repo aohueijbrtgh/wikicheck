@@ -104,7 +104,7 @@ The model runs on your computer. Article and source text are never sent to Huggi
 - `content.js`, `highlight.js`, `panel-style.js`, `domsignals.js`, `research.js`, `sources.js`: the badge, panel and highlights on the page
 - `match.js`, `claimcheck.js`, `verify.js`, `extract.js`, `semantic.js`, `offscreen.js`: source checking
 - `popup.*`, `help.*`, `map.*`, `grant.*`: the settings popup, help page, link map and permission page
-- `icons/`: the extension's icons
+- `icons/`: the extension's icons (`icons/src/` holds the SVG drawings they are made from)
 - `lib/`: Transformers.js (Apache-2.0) with ONNX Runtime Web (MIT), and pdf.js (Apache-2.0), each with its licence file
 - `tests/`: automatic tests
 - `devreload.js`: a development hook that reloads the extension. `./build.sh --release` leaves it out, so use that build for the Chrome Web Store.

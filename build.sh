@@ -9,7 +9,7 @@ rm -f dist/wikicheck-extension.zip
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 zip -qr "$STAGE/all.zip" . -x '.git/*' -x 'dist/*' -x 'dev/*' -x '*.pem' -x '*.crx' -x 'build.sh' -x 'README.md' -x '.gitignore' \
-  -x '.github/*' -x 'tests/*' -x 'node_modules/*' -x 'package.json' -x 'package-lock.json' -x 'eslint.config.mjs'
+  -x '.github/*' -x 'tests/*' -x 'node_modules/*' -x 'package.json' -x 'package-lock.json' -x 'eslint.config.mjs' -x 'icons/src/*'
 if [ "$1" = "--release" ]; then
   mkdir "$STAGE/x"
   (cd "$STAGE/x" && unzip -q ../all.zip)
