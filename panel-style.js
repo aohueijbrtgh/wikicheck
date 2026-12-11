@@ -58,6 +58,7 @@ globalThis.WIKICHECK_CSS = `
 .lg-btns .btn { margin: 0; text-decoration: none; display: inline-block; }
 .btn.primary { background: #36c; border-color: #36c; color: #fff; }
 :host(.dark) .btn.primary { background: #4b77d6; border-color: #4b77d6; }
+:host(.dark) a.btn { color: var(--fg); } :host(.dark) a.btn.primary { color: #fff; }
 .chart-title { font-size: 12px; font-weight: 600; margin: 4px 0 2px; }
 .chart { position: relative; }
 .chart svg { display: block; overflow: visible; }
@@ -100,6 +101,7 @@ a { color: #36c; } :host(.dark) a { color: #88a3e8; }
 .research ul { margin: 4px 0 6px; padding-left: 18px; }
 .research li { margin: 2px 0; }
 .disp li.strong { color: var(--bad); font-weight: 600; }
+.talk { margin: 4px 0 6px; padding-left: 18px; }
 .talk li.fact a { font-weight: 700; }
 .typebar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 6px 0 4px; gap: 2px; }
 .typekeys { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; margin-bottom: 4px; }

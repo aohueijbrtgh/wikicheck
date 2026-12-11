@@ -191,7 +191,7 @@
   function renderModeBtn() {
     modeBtn.textContent = quick() ? '⚡ Quick check' : '🔬 Research';
     modeBtn.classList.toggle('research', !quick());
-    modeBtn.title = quick() ? 'Quick check: vandalism, recent edits, [citation needed] tags and unreliable sources. Click for Research mode (adds source types, source age, editor tags and disputes).'
+    modeBtn.title = quick() ? 'Quick check: vandalism, recent edits, [citation needed] tags and unreliable sources. Click for Research mode (adds source types, source age and dispute tags).'
       : 'Research: everything. Click for Quick check (vandalism, recent edits, [citation needed] tags and unreliable sources).';
   }
   modeBtn.addEventListener('click', (e) => {
@@ -208,8 +208,12 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') panel.hidden = true; });
 
   const tone = (s) => (s >= 75 ? 'good' : s >= 50 ? 'mid' : 'bad');
+  // One-line hover help for the two scores (badge chips and panel boxes).
+  const ACC_TIP = (n) => `Accuracy ${n}/100: how well written and well sourced the article is (quality rating, citations, unreliable sources, cleanup tags). Click for the breakdown.`;
+  const REL_TIP = (n) => `Reliability ${n}/100: how unlikely the article is to show vandalism in the next 30 days (past reverts, how busy and anonymous editing is). Click for the breakdown.`;
 
   function renderBadge() {
+    if (!lastResult && !lastError) return; // the talk page can answer before the scores do
     badge.classList.remove('loading');
     const chips = badge.querySelectorAll('.chip');
     const alert = badge.querySelector('.alert');
@@ -218,23 +222,28 @@
       alert.hidden = false;
       alert.className = 'alert err';
       alert.textContent = 'WikiCheck: unavailable';
+      alert.title = `Could not score this page: ${lastError}. Click for details and to try again.`;
       return;
     }
     const r = lastResult;
     chips.forEach((c) => (c.hidden = false));
     chips[0].className = `chip ${tone(r.accuracy)}`;
     chips[0].querySelector('b').textContent = r.accuracy;
+    chips[0].title = ACC_TIP(r.accuracy);
     chips[1].className = `chip ${tone(r.reliability)}`;
     chips[1].querySelector('b').textContent = r.reliability;
+    chips[1].title = REL_TIP(r.reliability);
     if (r.status.short) {
       alert.hidden = false;
       alert.className = `alert ${r.status.level}`;
       alert.textContent = r.status.short;
+      alert.title = `${r.status.text} Click for the edits and the last good version.`;
     } else alert.hidden = true;
     const sc = badge.querySelector('.srcchip');
     const nBad = srcResult ? srcResult.bad : 0;
     sc.hidden = !nBad;
     sc.textContent = `⚠ ${nBad} unreliable source${nBad === 1 ? '' : 's'}`;
+    sc.title = `${nBad === 1 ? 'One citation uses a site' : `${nBad} citations use sites`} that Wikipedia's list of perennial sources rates unreliable or deprecated. The sentences they back are highlighted in red.`;
     const dc = badge.querySelector('.dispchip');
     const strong = research ? research.disputes.banners.filter((b) => b.strong).length : 0;
     const factTalk = talk && !talk.error ? talk.factThreads : 0;
@@ -244,7 +253,7 @@
     dc.hidden = !bits.length;
     dc.textContent = bits.join(' · ');
     const factNames = factTalk ? talk.threads.filter((t) => t.fact && t.users >= 2).map((t) => '• ' + t.name) : [];
-    dc.title = factNames.length ? `Talk page debates about facts or sources:\n${factNames.join('\n')}\nClick to see them with links.` : 'Click for details';
+    dc.title = factNames.length ? `Talk page debates about facts or sources:\n${factNames.join('\n')}\nClick to see them with links.` : strong ? 'The article carries dispute or neutrality tags from editors. Click to see them.' : 'Click for details';
     renderSummaryChip();
   }
 
@@ -295,21 +304,21 @@
       </div>
       <div class="status ${r.status.level}">${esc(r.status.text)}</div>
       ${r.lastGood ? `<div class="lastgood">
-        <div><b>Last good version</b> <span class="muted small">${r.lastGood.timestamp ? ago(r.lastGood.timestamp) : ''} · before the newest ${r.lastGood.skipped} edit${r.lastGood.skipped > 1 ? 's' : ''}</span></div>
+        <div><b>Last good version</b> <span class="muted small">${r.lastGood.timestamp ? ago(r.lastGood.timestamp) : ''} · before the newest ${r.lastGood.skipped > 1 ? r.lastGood.skipped + ' edits' : 'edit'}</span></div>
         <div class="lg-btns"><a class="btn primary" href="${esc(r.lastGood.viewUrl)}">Open last good version</a>
         <a class="btn" href="${esc(r.lastGood.compareUrl)}" target="_blank">See what changed since</a></div></div>` : ''}
       <div class="scores">
-        <div class="score ${tone(r.accuracy)}"><div class="num">${r.accuracy}</div><div>Accuracy</div></div>
-        <div class="score ${tone(r.reliability)}"><div class="num">${r.reliability}</div><div>Reliability</div></div>
+        <div class="score ${tone(r.accuracy)}" title="${esc(ACC_TIP(r.accuracy).replace(' Click for the breakdown.', ' The breakdown is below.'))}"><div class="num">${r.accuracy}</div><div>Accuracy</div></div>
+        <div class="score ${tone(r.reliability)}" title="${esc(REL_TIP(r.reliability).replace(' Click for the breakdown.', ' The breakdown is below.'))}"><div class="num">${r.reliability}</div><div>Reliability</div></div>
       </div>
       ${r.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('')}
       <div class="legend">
         <label class="toggle"><input type="checkbox" class="hl-toggle" ${settings.highlights ? 'checked' : ''}> Highlight text in the article</label>
         <div class="keys">
-          <button class="key sus" data-kind="sus" ${hlCounts.sus ? '' : 'disabled'}><span class="sw"></span>Possibly vandalized <b>${hlCounts.sus}</b></button>
-${`<button class="key recent" data-kind="recent" ${hlCounts.recent ? '' : 'disabled'}><span class="sw"></span>Edited in last ${settings.recentDays > 0 ? (settings.recentDays === 1 ? '24 h' : settings.recentDays + ' days') : '(off)'} <b>${hlCounts.recent}</b></button>`}
-<button class="key flag" data-kind="flag" ${hlCounts.flag ? '' : 'disabled'}><span class="sw"></span>Tagged by editors <b>${hlCounts.flag}</b></button>
-          <button class="key src" data-kind="src" ${hlCounts.src ? '' : 'disabled'}><span class="sw"></span>Unreliable sources <b>${srcResult ? srcResult.bad : 0}</b></button>
+          <button class="key sus" data-kind="sus" title="Text added by recent edits that look like vandalism. Click to jump to the next one." ${hlCounts.sus ? '' : 'disabled'}><span class="sw"></span>Possibly vandalized <b>${hlCounts.sus}</b></button>
+${`<button class="key recent" data-kind="recent" title="Text changed by recent edits. Change the window in the toolbar popup. Click to jump to the next one." ${hlCounts.recent ? '' : 'disabled'}><span class="sw"></span>Edited in last ${settings.recentDays > 0 ? (settings.recentDays === 1 ? '24 h' : settings.recentDays + ' days') : '(off)'} <b>${hlCounts.recent}</b></button>`}
+<button class="key flag" data-kind="flag" title="Claims editors tagged [citation needed], [dubious] and similar. Click to jump to the next one." ${hlCounts.flag ? '' : 'disabled'}><span class="sw"></span>Tagged by editors <b>${hlCounts.flag}</b></button>
+          <button class="key src" data-kind="src" title="Sentences backed by sites Wikipedia rates unreliable. Click to jump to the next one." ${hlCounts.src ? '' : 'disabled'}><span class="sw"></span>Unreliable sources <b>${srcResult ? srcResult.bad : 0}</b></button>
         </div>
         ${settings.highlights && !hlCounts.sus && !hlCounts.recent && !hlCounts.flag ? `<div class="note">Nothing to highlight here. ${oldid ? 'You are viewing an old revision, so recent edits are not highlighted.' : r.windowEdits ? `${r.windowEdits} recent edit${r.windowEdits > 1 ? 's' : ''} only changed references, links or formatting, which can't be shown in the text.` : `No edits in the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}. You can widen the window in the toolbar popup.`}</div>` : ''}
         ${r.windowCapped ? `<div class="muted small">This article had ${r.windowEdits} edits in the window; the newest 60 are highlighted.</div>` : ''}
@@ -322,7 +331,7 @@ ${`<button class="key recent" data-kind="recent" ${hlCounts.recent ? '' : 'disab
         <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> supported, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not confirmed (grey, not a claim that it's wrong), <b class="vb u">?</b> couldn't read.</div>
       </div>
       ${quick() ? renderTalkDebates() : ''}
-      ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits, [citation needed] and other editor tags, and unreliable sources. Switch to <b>Research</b> for editor tags, source types, source age, disputes and talk page debates.</p>` : renderResearch()}
+      ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits, [citation needed] and other editor tags, and unreliable sources. Switch to <b>Research</b> for source types, source age, and dispute tags.</p>` : renderResearch()}
       <details><summary>Accuracy breakdown <span class="q">how is this computed?</span></summary>
         <p class="explain">${esc(r.explain.accuracy)}</p><table>${rows(r.accuracyBreakdown)}</table></details>
       <details><summary>Reliability breakdown <span class="q">how is this computed?</span></summary>

@@ -1,6 +1,7 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>How WikiCheck works</title>
 <style>
+  :root { color-scheme: light dark; }
   body { max-width: 680px; margin: 40px auto; padding: 0 20px; font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #202122; }
   h1 { font-size: 22px; } h2 { font-size: 16px; margin-top: 26px; }
   .muted { color: #54595d; font-size: 13px; }
@@ -15,7 +16,7 @@
   <h2>Modes</h2>
   <ul>
     <li><b>Quick check</b> shows the scores, red highlights on text that looks vandalized, yellow highlights on recently edited text, orange marks on claims editors tagged [citation needed], [dubious] and the like, and red highlights on sentences and citations that rely on sites Wikipedia rates unreliable.</li>
-    <li><b>Research</b> adds an orange highlight on claims tagged [citation needed] or [dubious], light background tints showing what kind of source backs each sentence (green journal, blue book, purple news, grey website, orange none), old-source warnings at section headings, and dispute tags and talk page debates in the panel.</li>
+    <li><b>Research</b> adds light background tints showing what kind of source backs each sentence (green journal, blue book, purple news, grey website, orange none), old-source warnings at section headings, and dispute tags and talk page debates in the panel.</li>
   </ul>
   <h2>Checking a source</h2>
   <p>Hover a citation like [1] and click <b>✓ check</b>, or click <b>✓ Check all citations</b> in the panel. WikiCheck downloads every source cited for that sentence and judges whether they back its general statement, together and part by part. Exact wording doesn't matter: it uses word matching plus a small AI model that runs on your computer and compares meaning.</p>
@@ -28,7 +29,7 @@
   <p>After <b>Check all</b>, the badge shows the share of readable citations that are supported. Marks and downloaded sources are saved on this computer (sources for 30 days), so reopening an article brings the marks back without downloading anything. <b>Forget saved checks</b> in the toolbar popup clears them.</p>
   <p>A ✓ is right about 9 times in 10, but it isn't proof. The first time, WikiCheck asks for Chrome's permission to download pages from other sites. Downloads go straight from your browser, so the cited site (and archive.org, OpenAlex or Europe PMC, if WikiCheck looks for a readable copy there) sees your IP address, as when you open a link yourself. No cookies are sent.</p>
   <h2>Link map</h2>
-  <p>The <b>🗺 Map</b> button next to the badge opens Chrome's side panel with the articles this one links to and from. Bigger dots are mentioned more often; colors follow Wikipedia's quality ratings.</p>
+  <p>The <b>🗺 Map</b> button next to the badge opens Chrome's side panel with the articles this one links to and from. Bigger dots are mentioned more often in the article and sit closer to it; colors and letters (FA, GA, B, C…) follow Wikipedia's quality ratings. The slider sets how many articles are shown (5 to 100), the search box finds one, and the menu at the top switches between light and dark.</p>
   <p class="muted">All data comes free from Wikipedia's public API and Wikimedia's Lift Wing models (revert risk, article quality). Scores are estimates, not verdicts: always check the diff.</p>
   <script type="module" src="help.js"></script>
 </body></html>

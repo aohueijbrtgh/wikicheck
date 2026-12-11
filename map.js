@@ -255,8 +255,11 @@ function render(g) {
   list.innerHTML = g.nodes.slice(1).slice().sort((a, b) => (b.count ?? -1) - (a.count ?? -1)).map((d) => `<li><span class="sw" style="background:${color(d.score)}"></span><a href="#" data-t="${esc(d.id)}" title="${esc(d.id)}">${esc(d.id)}</a> <span class="muted small m">${relText(d)}${d.count != null ? ` · ${d.count}×` : ''}${d.cls ? ' · ' + d.cls.toUpperCase() : ''}</span></li>`).join('');
   list.querySelectorAll('a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); go(a.dataset.t); }));
   const c = g.totals;
-  const chip = (v, txt) => `<span class="chip">${v ? `<i style="background:${v}"></i>` : ''}${txt}</span>`;
-  $('chips').innerHTML = chip('var(--out)', `${c.out} out`) + chip('var(--in)', `${c.in}${c.in >= 500 ? '+' : ''} in`) + chip('var(--both)', `${c.mutual} both ways`) + chip('', `showing ${g.nodes.length - 1}`);
+  const chip = (v, txt, tip) => `<span class="chip" title="${tip}">${v ? `<i style="background:${v}"></i>` : ''}${txt}</span>`;
+  $('chips').innerHTML = chip('var(--out)', `${c.out} out`, 'Articles this one links to') +
+    chip('var(--in)', `${c.in}${c.in >= 500 ? '+' : ''} in`, `Articles that link to this one${c.in >= 500 ? ' (Wikipedia lists at most 500)' : ''}`) +
+    chip('var(--both)', `${c.mutual} both ways`, 'Articles that link here and that this one links to') +
+    chip('', `showing ${g.nodes.length - 1}`, 'Articles on the map. Change it with the slider below.');
   applyFind();
 }
 

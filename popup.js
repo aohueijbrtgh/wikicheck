@@ -6,7 +6,6 @@ const mode = document.getElementById('mode');
 document.getElementById('ver').textContent = chrome.runtime.getManifest().version;
 chrome.storage.sync.get({ mode: 'quick', position: 'title', recentDays: 7, highlights: true, flagged: true }, (s) => {
   mode.value = s.mode;
-  document.body.classList.toggle('quick', s.mode !== 'research');
   pos.value = s.position;
   days.value = String(s.recentDays);
   hl.checked = s.highlights;
@@ -14,7 +13,6 @@ chrome.storage.sync.get({ mode: 'quick', position: 'title', recentDays: 7, highl
 });
 mode.onchange = () => {
   chrome.storage.sync.set({ mode: mode.value });
-  document.body.classList.toggle('quick', mode.value !== 'research');
 };
 pos.onchange = () => chrome.storage.sync.set({ position: pos.value });
 days.onchange = () => chrome.storage.sync.set({ recentDays: Number(days.value) });
@@ -56,8 +54,8 @@ if (tab?.id && /^https:\/\/[^/]+\.wikipedia\.org\//.test(tab.url || '')) {
     cur.className = '';
     cur.innerHTML = `<div class="muted"></div>
       <div class="scores">
-        <div class="score"><div class="num ${tone(r.accuracy)}">${r.accuracy}</div>Accuracy</div>
-        <div class="score"><div class="num ${tone(r.reliability)}">${r.reliability}</div>Reliability</div>
+        <div class="score" title="How well written and well sourced the article is (0 to 100)"><div class="num ${tone(r.accuracy)}">${r.accuracy}</div>Accuracy</div>
+        <div class="score" title="How unlikely the article is to show vandalism in the next 30 days (0 to 100)"><div class="num ${tone(r.reliability)}">${r.reliability}</div>Reliability</div>
       </div><div class="${r.status.level === 'bad' ? 'bad' : r.status.level === 'ok' ? 'good' : 'mid'}"></div>`;
     cur.firstElementChild.textContent = r.title;
     cur.lastElementChild.textContent = r.status.text;
