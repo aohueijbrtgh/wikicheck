@@ -87,7 +87,9 @@ globalThis.WikiCheckVerify = (() => {
   }
   async function judgeCluster(sup, { c, sups }) {
     if (!c || !c.claim) return { sup, error: 'no-claim', c };
-    const cites = sups.map((s) => ({ sup: s, label: s.textContent.trim(), li: M.refItem(s) })).filter((x) => x.li);
+    // The same footnote cited twice in one sentence is read and listed once.
+    const seen = new Set();
+    const cites = sups.map((s) => ({ sup: s, label: s.textContent.trim(), li: M.refItem(s) })).filter((x) => x.li && !seen.has(x.li) && seen.add(x.li));
     if (!cites.length) return { sup, error: 'no-claim', c };
     await Promise.all(cites.map(async (x) => { x.read = await readSource(x.li); }));
     const out = { sup, sups, c, cites, read: cites[0].read };
@@ -328,10 +330,12 @@ globalThis.WikiCheckVerify = (() => {
     }
     return n;
   }
+  // Citations in infoboxes and tables back data cells, not sentences, so they aren't checked.
+  const checkable = (s) => !s.closest(REF_AREA) && !s.closest('.infobox, table');
   function allSups() {
     const content = document.querySelector(CONTENT);
     if (!content) return [];
-    return [...content.querySelectorAll('sup.reference')].filter((s) => !s.closest(REF_AREA) && !s.closest('.infobox, table.navbox'));
+    return [...content.querySelectorAll('sup.reference')].filter(checkable);
   }
   let running = null;
   const LIMIT = 400;
@@ -379,7 +383,7 @@ globalThis.WikiCheckVerify = (() => {
     if (!content) return;
     content.addEventListener('mouseover', (e) => {
       const sup = e.target.closest && e.target.closest('sup.reference');
-      if (!sup || sup.closest(REF_AREA)) return;
+      if (!sup || !checkable(sup)) return;
       clearTimeout(pillTimer);
       pillTimer = setTimeout(() => showPill(sup), 200);
     });
