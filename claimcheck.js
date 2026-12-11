@@ -12,7 +12,7 @@ globalThis.WikiCheckClaim = (() => {
     const sents = claim.split(/(?<=[.!?]["”)]?)\s+(?=["“(]?[\p{Lu}\d])/u);
     let parts = [];
     for (const s of sents) {
-      const pieces = s.split(/;\s+|,\s+(?=(?:and|but|while|whereas|although|though|which|who|making|leading)\b)/);
+      const pieces = s.split(/;\s+|,\s+(?=(?:and|but|while|whereas|although|though|which|who|making|leading|including)\b)/);
       let cur = '';
       for (const p of pieces) {
         if (cur && words(cur) >= 6 && words(p) >= 6) { parts.push(cur); cur = p; } else cur = cur ? cur + ', ' + p : p;

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WikiCheck: Accuracy & Vandalism Radar",
   "short_name": "WikiCheck",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "Scores the Wikipedia article you're reading for likely accuracy and vandalism risk, and flags suspicious recent edits.",
   "icons": {
     "16": "icons/icon16.png",
