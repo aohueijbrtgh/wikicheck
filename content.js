@@ -182,7 +182,9 @@
       renderPanel();
       loadHistory();
       // The dispute / talk debate chip jumps straight to the list of debates.
-      if (fromDisputes) panel.querySelector('.disputes')?.scrollIntoView({ block: 'start' });
+      // Scrolls only the panel; scrollIntoView would also scroll the article page.
+      const d = fromDisputes && panel.querySelector('.disputes');
+      if (d) panel.scrollTop += d.getBoundingClientRect().top - panel.getBoundingClientRect().top;
     }
   });
   const modeBtn = shadow.querySelector('.modebtn');
