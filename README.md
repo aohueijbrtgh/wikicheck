@@ -129,3 +129,7 @@ You don't need to build anything to use WikiCheck: Chrome can load this folder a
 Both leave out `tests/`, the build and test setup files, and any `.pem` or `.crx` key files. Never commit a `.pem` key file.
 
 To publish a release, update `version` in `manifest.json` and push it. Then on GitHub open **Actions → Release → Run workflow**. GitHub tests the code, builds the store-ready zip and publishes it as release `v<version>` in a minute or two.
+
+## Licence
+
+WikiCheck is in the public domain ([The Unlicense](LICENSE)): anyone can use, copy, change or sell it, for any purpose, with no conditions. The third-party libraries in `lib/` keep their own licences (Apache 2.0 and MIT), as does the AI model (Apache 2.0).
