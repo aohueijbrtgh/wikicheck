@@ -442,7 +442,15 @@ $('find').oninput = applyFind;
 $('fit').onclick = fit;
 $('zin').onclick = () => zoomBy(1.25);
 $('zout').onclick = () => zoomBy(0.8);
-chrome.storage.sync.get({ mapMax: 32, mapAllLabels: false }, (s) => {
+// Light, dark or follow the system (default), remembered in sync storage.
+function setTheme(v) {
+  $('theme').value = v;
+  if (v === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = v;
+}
+$('theme').onchange = () => { setTheme($('theme').value); chrome.storage.sync.set({ mapTheme: $('theme').value }); };
+chrome.storage.sync.get({ mapMax: 32, mapAllLabels: false, mapTheme: 'auto' }, (s) => {
+  setTheme(['light', 'dark'].includes(s.mapTheme) ? s.mapTheme : 'auto');
   setMax(s.mapMax, false);
   $('allLabels').checked = !!s.mapAllLabels;
   load();
