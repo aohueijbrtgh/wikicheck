@@ -16,6 +16,27 @@ const LIFTWING_BASES = [
 ];
 let liftwingBaseIdx = 0;
 
+// ---------- private network guard ----------
+// Source checks download cited pages. A public link could redirect to an address on your own network (a router,
+// printer or intranet page); extract.js checks the first and final address, but the browser follows the hops in
+// between by itself. These rules make Chrome refuse any request WikiCheck itself makes to a private, loopback or
+// link-local address, at every hop. They only touch this extension's requests, never pages you browse, and only
+// take effect where WikiCheck has host access (that is, once source checks are turned on).
+const H = '([:/?#]|$)';
+const PRIVATE_URL_RX = [
+  `^https?://(localhost|[^/:?#]+\\.(localhost|local|internal|lan|home|corp|intranet))${H}`,
+  `^https?://(127|10|0)\\.[0-9]+\\.[0-9]+\\.[0-9]+${H}`,
+  `^https?://(192\\.168|169\\.254|172\\.(1[6-9]|2[0-9]|3[01])|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\\.[0-9]+\\.[0-9]+${H}`,
+  `^https?://\\[(::1?|f[cd][0-9a-f]*:[^\\]]*|fe80:[^\\]]*|::ffff:[^\\]]*)\\]`
+];
+export const PRIVATE_RULES = PRIVATE_URL_RX.map((regexFilter, i) => ({
+  id: 9001 + i,
+  priority: 1,
+  action: { type: 'block' },
+  condition: { regexFilter, isUrlFilterCaseSensitive: false, initiatorDomains: [chrome.runtime.id], resourceTypes: ['xmlhttprequest', 'other'] }
+}));
+chrome.declarativeNetRequest?.updateSessionRules({ removeRuleIds: PRIVATE_RULES.map((r) => r.id), addRules: PRIVATE_RULES }).catch(() => {});
+
 // Saved settings from v1.1 kept the old 3-day default; move them to 7 days.
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason !== 'update') return;

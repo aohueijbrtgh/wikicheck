@@ -23,7 +23,7 @@ globalThis.fetch = async (url) => {
   return json({ query: { pages: [] } });
 };
 
-await import('../background.js');
+const bg = await import('../background.js');
 const send = (msg) => new Promise((res) => { const r = listener(msg, { url: 'https://en.wikipedia.org/wiki/Test' }, res); if (!r) res(null); });
 
 test('analysing an article returns a reliability score', async () => {
@@ -37,4 +37,13 @@ test('analysing an article returns a reliability score', async () => {
 test('the talk-page request answers without crashing', async () => {
   const t = await send({ type: 'talk', payload: { host: 'en.wikipedia.org', title: 'Test' } });
   assert.ok(t !== undefined);
+});
+
+test('private network guard blocks private addresses and nothing public', () => {
+  const rx = bg.PRIVATE_RULES.map((r) => new RegExp(r.condition.regexFilter, 'i'));
+  const blocked = (u) => rx.some((r) => r.test(u));
+  for (const u of ['http://localhost/', 'http://localhost:8080/x', 'http://192.168.1.1/admin', 'https://10.0.0.5', 'http://127.0.0.1:631/', 'http://172.16.0.1/', 'http://169.254.169.254/latest', 'http://100.64.1.1/', 'http://printer.local/', 'http://wiki.corp/x', 'http://[::1]/', 'http://[fe80::1]/', 'http://[fd00::2]:80/', 'http://0.0.0.0/'])
+    assert.ok(blocked(u), u);
+  for (const u of ['https://www.nytimes.com/2020/a.html', 'https://10.1038.example.org/', 'https://en.wikipedia.org/w/api.php', 'https://172.32.0.1/', 'https://192.169.1.1/', 'https://localhost.example.com/', 'https://web.archive.org/web/2020/http://192.168.1.1/'])
+    assert.ok(!blocked(u), u);
 });
