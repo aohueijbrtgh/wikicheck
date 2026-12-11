@@ -204,7 +204,19 @@ export function isTempName(u) {
 // Inputs of the Reliability model, as the article stood at time `now`. Shared with tools/reliability, so the model
 // is trained on exactly what the extension computes. allRevs = up to 200 newest revisions, newest first.
 const isAnonRev = (r) => !!(r.anon || r.temp || r.userhidden || isTempName(r.user));
-export function reliabilityFeatures({ page, allRevs, now }) {
+// Edit protection in force at time t, rebuilt from protection log events (list=logevents&letype=protect).
+export function protectionAt(log, t) {
+  const ev = (log || []).filter((e) => Date.parse(e.timestamp) <= t).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+  if (!ev || ev.action === 'unprotect') return [];
+  const d = (ev.params?.details || []).find((x) => x.type === 'edit');
+  if (!d || d.level === '*') return [];
+  const exp = d.expiry && !/^infinit/.test(d.expiry) ? Date.parse(d.expiry) : Infinity;
+  return exp > t ? [{ type: 'edit', level: d.level }] : [];
+}
+
+// extra (optional, each part may be missing): views = daily pageviews, oldest first, ending the day before `now`;
+// protLog = protection log events; rr = Wikimedia revert-risk scores of the newest edits; living = in Living people.
+export function reliabilityFeatures({ page, allRevs, now, extra = {} }) {
   const exp = exposureStats(allRevs, now);
   const daysCovered = allRevs.length >= 200 ? Math.max(1, (now - Date.parse(allRevs[allRevs.length - 1].timestamp)) / 86400e3) : 90;
   const editsPer30 = (allRevs.filter((r) => now - Date.parse(r.timestamp) < 90 * 86400e3).length / Math.min(90, daysCovered)) * 30;
@@ -212,6 +224,11 @@ export function reliabilityFeatures({ page, allRevs, now }) {
   const anonFrac = recent.length ? recent.filter(isAnonRev).length / recent.length : 0;
   const protEdit = (page.protection || []).some((p) => p.type === 'edit' && p.level !== '*') ? 1 : 0;
   const last30 = allRevs.filter((r) => now - Date.parse(r.timestamp) < 30 * 86400e3);
+  const isReverted = (r) => (r.tags || []).includes(REVERTED_TAG);
+  const hits30n = last30.filter(isReverted).length;
+  const hitsPrev60 = allRevs.filter((r) => { const age = now - Date.parse(r.timestamp); return age >= 30 * 86400e3 && age < 90 * 86400e3 && isReverted(r); }).length;
+  const views = extra.views || [];
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length);
   const x = {
     hits: Math.log1p(exp.revertedPer30),
     exposure: Math.sqrt(exp.share) * 10,
@@ -220,11 +237,19 @@ export function reliabilityFeatures({ page, allRevs, now }) {
     protected: protEdit,
     watchers: Math.log1p(Math.max(0, page.watchers || 0)),
     // Extra candidates (used only if the fit picks them).
-    hits30: Math.log1p(last30.filter((r) => (r.tags || []).includes(REVERTED_TAG)).length),
+    hits30: Math.log1p(hits30n),
     revertShare: exp.edits ? exp.reverted / exp.edits : 0,
     quietDays: allRevs.length ? Math.log1p((now - Date.parse(allRevs[0].timestamp)) / 86400e3) : Math.log1p(365),
     size: Math.log1p((allRevs[0]?.size || 0) / 1000),
-    anon30: last30.length ? last30.filter(isAnonRev).length / last30.length : 0
+    anon30: last30.length ? last30.filter(isAnonRev).length / last30.length : 0,
+    // Candidates added for the retrain (phase 2).
+    trend: Math.log1p(hits30n) - Math.log1p(hitsPrev60 / 2),
+    fixMinutes: Math.log1p(exp.medianMinutes ?? 0),
+    spike: views.length >= 30 ? Math.log((mean(views.slice(-7)) + 1) / (mean(views.slice(0, -7)) + 1)) : 0,
+    views: views.length ? Math.log1p(mean(views.slice(-60))) : 0,
+    protExpired: extra.protLog && !protEdit && [7, 14, 30].some((d) => protectionAt(extra.protLog, now - d * 86400e3).length) ? 1 : 0,
+    living: extra.living ? 1 : 0,
+    rrMean: extra.rr && extra.rr.length ? mean(extra.rr) : 0.25
   };
   return { exp, editsPer30, anonFrac, protEdit, x };
 }

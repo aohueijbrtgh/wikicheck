@@ -13,14 +13,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { reliabilityFeatures } from '../../scoring.js';
+import { reliabilityFeatures, protectionAt } from '../../scoring.js';
 
 const DIR = path.dirname(new URL(import.meta.url).pathname);
 const API = 'https://en.wikipedia.org/w/api.php';
 const UA = 'WikiCheck-reliability-fit/1.0 (https://github.com/aohueijbrtgh/wikicheck)';
 export const TRAIN_T0 = ['2025-08-01', '2025-11-01', '2026-02-01', '2026-05-01', '2026-08-01'];
 export const TEST_T0 = '2026-10-01';
-export const FEATURES = ['hits', 'exposure', 'activity', 'anon', 'protected', 'watchers', 'hits30', 'revertShare', 'quietDays', 'size', 'anon30'];
+export const FEATURES = ['hits', 'exposure', 'activity', 'anon', 'protected', 'watchers', 'hits30', 'revertShare', 'quietDays', 'size', 'anon30', 'trend', 'fixMinutes', 'spike', 'views', 'protExpired', 'living', 'rrMean'];
 const N_RANDOM = 3000;
 const TOP_MONTHS = ['2025/07', '2025/10', '2026/01', '2026/04', '2026/07', '2026/09'];
 const TOP_PER_MONTH = 400;
@@ -67,28 +67,50 @@ async function pageInfo(titles) {
   const out = {};
   for (let i = 0; i < titles.length; i += 50) {
     const chunk = titles.slice(i, i + 50);
-    const j = await get(API, { action: 'query', titles: chunk.join('|'), redirects: '1', prop: 'info|pageprops', inprop: 'watchers', ppprop: 'disambiguation' });
+    const j = await get(API, { action: 'query', titles: chunk.join('|'), redirects: '1', prop: 'info|pageprops|categories', inprop: 'watchers', ppprop: 'disambiguation', clcategories: 'Category:Living people', cllimit: 'max' });
     const norm = Object.fromEntries([...(j.query.normalized || []), ...(j.query.redirects || [])].map((n) => [n.from, n.to]));
     const pages = Object.fromEntries((j.query.pages || []).map((p) => [p.title, p]));
     for (const t of chunk) {
       let c = t;
       for (let k = 0; k < 3 && norm[c]; k++) c = norm[c];
       const p = pages[c];
-      if (p && !p.missing && p.ns === 0 && !p.pageprops?.disambiguation) out[t] = { title: p.title, watchers: p.watchers || 0 };
+      if (p && !p.missing && p.ns === 0 && !p.pageprops?.disambiguation) out[t] = { title: p.title, watchers: p.watchers || 0, living: !!(p.categories || []).length };
     }
   }
   return out;
 }
 
-// Edit protection in force at time t, rebuilt from the protection log.
-function protectionAt(log, t) {
-  const ev = log.filter((e) => Date.parse(e.timestamp) <= t).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
-  if (!ev || ev.action === 'unprotect') return [];
-  const d = (ev.params?.details || []).find((x) => x.type === 'edit');
-  if (!d || d.level === '*') return [];
-  const exp = d.expiry && !/^infinit/.test(d.expiry) ? Date.parse(d.expiry) : Infinity;
-  return exp > t ? [{ type: 'edit', level: d.level }] : [];
+// Daily user pageviews, keyed by YYYYMMDD, from the pageviews API (one request per article for the whole range).
+async function pageviews(title) {
+  const t = encodeURIComponent(title.replace(/ /g, '_'));
+  const j = await get(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${t}/daily/20250501/20261001`).catch(() => null);
+  return Object.fromEntries((j?.items || []).map((x) => [x.timestamp.slice(0, 8), x.views]));
 }
+function viewsBefore(byDay, t0, days = 67) {
+  const out = [];
+  for (let d = days; d >= 1; d--) out.push(byDay[new Date(t0 - d * DAY).toISOString().slice(0, 10).replace(/-/g, '')] || 0);
+  return out;
+}
+
+// Wikimedia revert-risk score for one revision (Lift Wing). Turned off for the rest of the run after repeated failures,
+// for example when rate-limited.
+let rrFails = 0;
+async function revertRisk(revid) {
+  if (rrFails > 50) return null;
+  try {
+    const r = await fetch('https://api.wikimedia.org/service/lw/inference/v1/models/revertrisk-language-agnostic:predict', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify({ rev_id: revid, lang: 'en' })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const p = (await r.json())?.output?.probabilities?.true;
+    rrFails = 0;
+    return typeof p === 'number' ? p : null;
+  } catch {
+    rrFails++;
+    return null;
+  }
+}
+let rrCalls = 0, rrOk = 0;
 
 // Revisions up to t1, newest first, until 200 revisions at or before t0 are in hand.
 async function revisionsBefore(title, t0, t1) {
@@ -131,14 +153,21 @@ export function exposureHours(revs, t0, t1) {
   return { hours, vandalHours };
 }
 
-async function snapshot(info, log, t0iso) {
+async function snapshot(info, log, views, t0iso) {
   const t0 = Date.parse(t0iso + 'T00:00:00Z');
   const t1 = t0 + 30 * DAY;
   const { revs, complete } = await revisionsBefore(info.title, t0, t1);
   if (!complete) return null;
   const before = revs.filter((r) => Date.parse(r.timestamp) <= t0).slice(0, 200);
   if (!before.length) return null; // the article did not exist yet
-  const f = reliabilityFeatures({ page: { protection: protectionAt(log, t0), watchers: info.watchers }, allRevs: before, now: t0 });
+  const rr = [];
+  for (const r of before.slice(0, 3)) {
+    rrCalls++;
+    const p = await revertRisk(r.revid);
+    if (p != null) { rr.push(p); rrOk++; }
+  }
+  const extra = { views: viewsBefore(views, t0), protLog: log, rr, living: info.living };
+  const f = reliabilityFeatures({ page: { protection: protectionAt(log, t0), watchers: info.watchers }, allRevs: before, now: t0, extra });
   return { ...f.x, ...exposureHours(revs, t0, t1) };
 }
 
@@ -165,9 +194,10 @@ async function main() {
     try {
       const lj = await get(API, { action: 'query', list: 'logevents', letype: 'protect', letitle: info.title, lelimit: '100', leprop: 'timestamp|type|details' });
       const log = lj.query?.logevents || [];
+      const views = await pageviews(info.title);
       const test = isTest(info.title);
       for (const t0 of test ? [TEST_T0] : TRAIN_T0) {
-        const s = await snapshot(info, log, t0);
+        const s = await snapshot(info, log, views, t0);
         if (s) rows.push({ title: info.title, source: source[orig], split: test ? 'test' : 'train', t0, ...s });
       }
     } catch (e) {
@@ -179,7 +209,8 @@ async function main() {
   const cols = ['title', 'source', 'split', 't0', ...FEATURES, 'hours', 'vandalHours'];
   const num = (v) => (typeof v === 'number' ? +v.toFixed(4) : v);
   fs.writeFileSync(path.join(DIR, 'data.csv'), [cols.join(','), ...rows.map((r) => cols.map((c) => (c === 'title' ? JSON.stringify(r[c]) : num(r[c]))).join(','))].join('\n') + '\n');
-  console.log(`Wrote ${rows.length} snapshots from ${Object.keys(infos).length} articles (${failed} failed)`);
+  console.log(`Wrote ${rows.length} snapshots from ${Object.keys(infos).length} articles (${failed} failed); revert risk scored for ${rrOk} of ${rrCalls} edits`);
+  fs.writeFileSync(path.join(DIR, 'coverage.json'), JSON.stringify({ rrOk, rrCalls }) + '\n');
 }
 
 if (path.resolve(process.argv[1] || '') === path.resolve(new URL(import.meta.url).pathname)) await main();

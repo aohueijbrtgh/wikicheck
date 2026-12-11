@@ -20,7 +20,9 @@ const SETS = {
   'history, activity': ['hits', 'exposure', 'activity']
 };
 // Shown in the report only, as a preview of what extra history signals could add (phase 2).
-const PREVIEW = { 'all eleven signals (phase 2 preview)': ['hits', 'exposure', 'activity', 'anon', 'protected', 'watchers', 'hits30', 'revertShare', 'quietDays', 'size', 'anon30'] };
+const PHASE1 = ['hits', 'exposure', 'activity', 'anon'];
+const CANDIDATES = ['spike', 'views', 'protExpired', 'living', 'trend', 'fixMinutes', 'rrMean', 'hits30', 'revertShare', 'quietDays', 'size', 'anon30'];
+const PREVIEW = { 'all signals': [...PHASE1, 'protected', 'watchers', ...CANDIDATES] };
 const LAMBDAS = [0.01, 0.1, 1, 10];
 const OLD = { features: SETS['current six (adds protection, watchers)'], mean: [0.143, 0.261, 0.731, 0.085, 0.087, 2.282], sd: [0.315, 0.474, 0.807, 0.15, 0.282, 2.655], weights: [0.29, 0.07, 0.38, -0.14, 0.29, 0.2], intercept: -4.16 };
 
@@ -133,9 +135,25 @@ for (const [name, feats] of Object.entries({ ...SETS, ...PREVIEW })) for (const 
 const eligible = cv.filter((c) => !c.preview);
 const best = Math.max(...eligible.map((c) => c.auc));
 const chosen = eligible.find((c) => c.auc >= best - 0.005); // simplest set within 0.005 of the best
-const model = fit(train, chosen.feats, chosen.lambda);
-const res = { old: evaluate(OLD, test), new: evaluate(model, test) };
-const bySource = Object.fromEntries(['random', 'top'].map((s) => [s, { old: evaluate(OLD, test.filter((r) => r.source === s)), new: evaluate(model, test.filter((r) => r.source === s)) }]));
+const phase1 = fit(train, chosen.feats, chosen.lambda);
+// Phase 2: forward selection of the extra signals on top of the phase 1 set. A signal is kept only if it raises the
+// cross-validated AUC on training articles by at least 0.003. Revert risk is left out if too few edits got a score.
+const cov = fs.existsSync(path.join(DIR, 'coverage.json')) ? JSON.parse(fs.readFileSync(path.join(DIR, 'coverage.json'), 'utf8')) : null;
+const rrUsable = cov && cov.rrCalls && cov.rrOk / cov.rrCalls >= 0.9;
+let feats = [...chosen.feats];
+let featAuc = chosen.auc;
+const steps = [];
+for (;;) {
+  const tries = CANDIDATES.filter((c) => !feats.includes(c) && (c !== 'rrMean' || rrUsable)).map((c) => ({ c, auc: cvAuc(train, [...feats, c], chosen.lambda) }));
+  const bestTry = tries.sort((a, b) => b.auc - a.auc)[0];
+  if (!bestTry || bestTry.auc - featAuc < 0.003) break;
+  steps.push({ ...bestTry, gain: bestTry.auc - featAuc });
+  feats.push(bestTry.c);
+  featAuc = bestTry.auc;
+}
+const model = fit(train, feats, chosen.lambda);
+const res = { old: evaluate(OLD, test), phase1: evaluate(phase1, test), new: evaluate(model, test) };
+const bySource = Object.fromEntries(['random', 'top'].map((s) => [s, Object.fromEntries([['old', OLD], ['phase1', phase1], ['new', model]].map(([k, m]) => [k, evaluate(m, test.filter((r) => r.source === s))]))]));
 const alt = Object.fromEntries(Object.entries({ ...SETS, ...PREVIEW }).map(([n, f]) => {
   const lam = cv.filter((c) => c.name === n).sort((a, b) => b.auc - a.auc)[0].lambda;
   return [n, evaluate(fit(train, f, lam), test).auc];
@@ -170,7 +188,9 @@ Outcome: the article showed ${LABEL_COL === 'hours' ? 'content that was later re
 
 ## Chosen model
 
-Features: ${model.features.join(', ')} (L2 penalty ${chosen.lambda}).
+Phase 1 (current signals): ${chosen.name}, L2 penalty ${chosen.lambda}.
+Phase 2 signals kept (cross-validated AUC gain): ${steps.length ? steps.map((x) => `${x.c} +${x.gain.toFixed(3)}`).join(', ') : 'none'}. Revert risk ${rrUsable ? 'was a candidate' : `was not a candidate (scored ${cov ? cov.rrOk + ' of ' + cov.rrCalls : 'no'} edits)`}.
+Final features: ${model.features.join(', ')}.
 Weights per standard deviation: ${model.features.map((f, k) => `${f} ${model.weights[k].toFixed(2)}`).join(', ')}.
 
 ## Cross-validated AUC on training articles
@@ -181,14 +201,14 @@ ${Object.keys({ ...SETS, ...PREVIEW }).map((n) => `| ${n} | ${LAMBDAS.map((l) =>
 
 ## Held-out test
 
-| | Previous model | New model |
-|---|---|---|
-| AUC | ${res.old.auc.toFixed(3)} | ${res.new.auc.toFixed(3)} |
-| AUC, random articles | ${bySource.random.old.auc.toFixed(3)} | ${bySource.random.new.auc.toFixed(3)} |
-| AUC, most-viewed articles | ${bySource.top.old.auc.toFixed(3)} | ${bySource.top.new.auc.toFixed(3)} |
-| Brier score (lower is better) | ${res.old.brier.toFixed(4)} | ${res.new.brier.toFixed(4)} |
-| Calibration error, ECE (lower is better) | ${pct(res.old.ece)} | ${pct(res.new.ece)} |
-| Average predicted vs actual | ${pct(res.old.meanPredicted)} vs ${pct(res.old.rate)} | ${pct(res.new.meanPredicted)} vs ${pct(res.new.rate)} |
+| | Previous model | Phase 1 refit | Final model |
+|---|---|---|---|
+| AUC | ${res.old.auc.toFixed(3)} | ${res.phase1.auc.toFixed(3)} | ${res.new.auc.toFixed(3)} |
+| AUC, random articles | ${bySource.random.old.auc.toFixed(3)} | ${bySource.random.phase1.auc.toFixed(3)} | ${bySource.random.new.auc.toFixed(3)} |
+| AUC, most-viewed articles | ${bySource.top.old.auc.toFixed(3)} | ${bySource.top.phase1.auc.toFixed(3)} | ${bySource.top.new.auc.toFixed(3)} |
+| Brier score (lower is better) | ${res.old.brier.toFixed(4)} | ${res.phase1.brier.toFixed(4)} | ${res.new.brier.toFixed(4)} |
+| Calibration error, ECE (lower is better) | ${pct(res.old.ece)} | ${pct(res.phase1.ece)} | ${pct(res.new.ece)} |
+| Average predicted vs actual | ${pct(res.old.meanPredicted)} vs ${pct(res.old.rate)} | ${pct(res.phase1.meanPredicted)} vs ${pct(res.phase1.rate)} | ${pct(res.new.meanPredicted)} vs ${pct(res.new.rate)} |
 
 Test AUC of each feature set (best λ): ${Object.entries(alt).map(([n, a]) => `${n} ${a.toFixed(3)}`).join('; ')}.
 
