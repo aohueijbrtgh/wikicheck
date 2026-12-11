@@ -191,7 +191,10 @@ globalThis.WikiCheckMatch = (() => {
     const merged = [];
     for (const s of out) {
       const prev = merged[merged.length - 1];
-      if (prev && /\b(?:[A-Z]|Dr|Mr|Mrs|Ms|St|No|Vol|pp|c|ca|vs|etc|U\.S|Inc|Ltd|Jr|Sr|Mt|Ft|Gen|Col|Lt|Rev|Prof)\.$/.test(prev.text) && prev.text.length < 400) {
+      // Also rejoin a sentence that a page broke across lines ("…his colleague Pierre" / "could find room…"):
+      // the previous piece has no end punctuation, is long enough not to be a heading, and the next starts lower-case or mid-sentence.
+      const broken = prev && !/[.!?:;"\u201d\u2019)\]]$/.test(prev.text) && prev.text.split(/\s+/).length >= 6 && /^[\p{Ll}\d,;(\u2013\u2014-]|^(?:[A-Z][a-z]+ ){0,2}[a-z]/u.test(s.text) && prev.text.length < 600;
+      if (prev && (broken || (/\b(?:[A-Z]|Dr|Mr|Mrs|Ms|St|No|Vol|pp|c|ca|vs|etc|U\.S|Inc|Ltd|Jr|Sr|Mt|Ft|Gen|Col|Lt|Rev|Prof)\.$/.test(prev.text) && prev.text.length < 400))) {
         prev.text += ' ' + s.text;
       } else merged.push({ ...s });
     }
