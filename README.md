@@ -62,7 +62,7 @@ After **Check all**, the badge at the top shows a summary such as **✓ 68% supp
 
 Click the WikiCheck icon in Chrome's toolbar to:
 
-- switch between **Quick check** and **Research** mode. Research adds marks on [citation needed] claims, colour tints for the type of source behind each sentence, warnings for old sources, and dispute tags and talk-page debates in the panel. You can also switch mode with the button next to the badge.
+- switch between **Quick check** and **Research** mode. Both modes mark [citation needed] and other claims editors tagged. Research adds colour tints for the type of source behind each sentence, warnings for old sources, and dispute tags and talk-page debates in the panel. You can also switch mode with the button next to the badge.
 - move the badge (next to the title, or the top right corner),
 - turn text highlighting on or off,
 - choose how far back to highlight recent edits (24 hours to 30 days),
