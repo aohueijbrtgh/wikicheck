@@ -44,7 +44,7 @@
 
   function applyHighlights() {
     if (!lastResult) return;
-    hlCounts = WikiCheckHL.apply(contentRoot(), lastResult, { enabled: settings.highlights, flagged: settings.flagged && !quick(), recent: true });
+    hlCounts = WikiCheckHL.apply(contentRoot(), lastResult, { enabled: settings.highlights, flagged: settings.flagged, recent: true });
     hlCounts.src = WikiCheckSources.mark(contentRoot(), settings.highlights ? srcResult : null, WikiCheckHL.registerMeta, { sentences: true });
     applyResearch();
     refreshPanel();
@@ -183,8 +183,8 @@
   function renderModeBtn() {
     modeBtn.textContent = quick() ? '⚡ Quick check' : '🔬 Research';
     modeBtn.classList.toggle('research', !quick());
-    modeBtn.title = quick() ? 'Quick check: vandalism, recent edits and unreliable sources. Click for Research mode (adds source types, source age, editor tags and disputes).'
-      : 'Research: everything. Click for Quick check (vandalism, recent edits and unreliable sources).';
+    modeBtn.title = quick() ? 'Quick check: vandalism, recent edits, [citation needed] tags and unreliable sources. Click for Research mode (adds source types, source age, editor tags and disputes).'
+      : 'Research: everything. Click for Quick check (vandalism, recent edits, [citation needed] tags and unreliable sources).';
   }
   modeBtn.addEventListener('click', (e) => {
     e.preventDefault();
@@ -298,7 +298,7 @@
         <div class="keys">
           <button class="key sus" data-kind="sus" ${hlCounts.sus ? '' : 'disabled'}><span class="sw"></span>Possibly vandalized <b>${hlCounts.sus}</b></button>
 ${`<button class="key recent" data-kind="recent" ${hlCounts.recent ? '' : 'disabled'}><span class="sw"></span>Edited in last ${settings.recentDays > 0 ? (settings.recentDays === 1 ? '24 h' : settings.recentDays + ' days') : '(off)'} <b>${hlCounts.recent}</b></button>`}
-${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? '' : 'disabled'}><span class="sw"></span>Tagged by editors <b>${hlCounts.flag}</b></button>`}
+<button class="key flag" data-kind="flag" ${hlCounts.flag ? '' : 'disabled'}><span class="sw"></span>Tagged by editors <b>${hlCounts.flag}</b></button>
           <button class="key src" data-kind="src" ${hlCounts.src ? '' : 'disabled'}><span class="sw"></span>Unreliable sources <b>${srcResult ? srcResult.bad : 0}</b></button>
         </div>
         ${settings.highlights && !hlCounts.sus && !hlCounts.recent && !hlCounts.flag ? `<div class="note">Nothing to highlight here. ${oldid ? 'You are viewing an old revision, so recent edits are not highlighted.' : r.windowEdits ? `${r.windowEdits} recent edit${r.windowEdits > 1 ? 's' : ''} only changed references, links or formatting, which can't be shown in the text.` : `No edits in the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}. You can widen the window in the toolbar popup.`}</div>` : ''}
@@ -311,7 +311,7 @@ ${quick() ? '' : `<button class="key flag" data-kind="flag" ${hlCounts.flag ? ''
         </div>
         <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> supported, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not confirmed (grey, not a claim that it's wrong), <b class="vb u">?</b> couldn't read.</div>
       </div>
-      ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits and unreliable sources. Switch to <b>Research</b> for editor tags, source types, source age, disputes and talk page debates.</p>` : renderResearch()}
+      ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits, [citation needed] and other editor tags, and unreliable sources. Switch to <b>Research</b> for editor tags, source types, source age, disputes and talk page debates.</p>` : renderResearch()}
       <details><summary>Accuracy breakdown <span class="q">how is this computed?</span></summary>
         <p class="explain">${esc(r.explain.accuracy)}</p><table>${rows(r.accuracyBreakdown)}</table></details>
       <details><summary>Reliability breakdown <span class="q">how is this computed?</span></summary>
