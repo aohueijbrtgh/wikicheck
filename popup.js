@@ -24,8 +24,25 @@ flagged.onchange = () => chrome.storage.sync.set({ flagged: flagged.checked });
 const clearBtn = document.getElementById('clear');
 clearBtn.onclick = () => {
   clearBtn.disabled = true;
-  chrome.runtime.sendMessage({ type: 'clearSaved' }, (r) => { clearBtn.textContent = r && r.ok ? 'Forgotten' : 'Could not clear'; });
+  chrome.runtime.sendMessage({ type: 'clearSaved' }, (r) => { clearBtn.textContent = r && r.ok ? 'Forgotten' : 'Could not clear'; showUsage(); });
 };
+
+// Storage used on this computer: saved source text (IndexedDB) and check results (chrome.storage.local),
+// shown apart from the AI model, which "Forget saved checks" keeps. Chrome's figures are approximate.
+const size = (b) => (b < 1024 ? '0 KB' : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} MB`);
+async function showUsage() {
+  const el = document.getElementById('usage');
+  try {
+    const est = await navigator.storage.estimate();
+    const d = est.usageDetails || {};
+    const keys = Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith('checks|'));
+    const results = keys.length ? await chrome.storage.local.getBytesInUse(keys) : 0;
+    const saved = (d.indexedDB || 0) + results;
+    el.textContent = `Saved checks: ${size(saved)}${d.caches ? ` · AI model (kept): ${size(d.caches)}` : ''}`;
+    el.title = `Source text ${size(d.indexedDB || 0)}, check results ${size(results)}${d.caches ? `, AI model ${size(d.caches)} (not removed by Forget saved checks)` : ''}`;
+  } catch { el.textContent = ''; }
+}
+showUsage();
 
 const tone = (s) => (s >= 75 ? 'good' : s >= 50 ? 'mid' : 'bad');
 const cur = document.getElementById('current');
