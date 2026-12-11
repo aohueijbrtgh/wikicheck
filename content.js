@@ -176,8 +176,14 @@
   badge.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) { renderPanel(); loadHistory(); }
+    const fromDisputes = e.composedPath().includes(badge.querySelector('.dispchip'));
+    panel.hidden = fromDisputes ? false : !panel.hidden;
+    if (!panel.hidden) {
+      renderPanel();
+      loadHistory();
+      // The dispute / talk debate chip jumps straight to the list of debates.
+      if (fromDisputes) panel.querySelector('.disputes')?.scrollIntoView({ block: 'start' });
+    }
   });
   const modeBtn = shadow.querySelector('.modebtn');
   function renderModeBtn() {
@@ -235,6 +241,8 @@
     if (factTalk) bits.push(`💬 ${factTalk} talk debate${factTalk === 1 ? '' : 's'}`);
     dc.hidden = !bits.length;
     dc.textContent = bits.join(' · ');
+    const factNames = factTalk ? talk.threads.filter((t) => t.fact && t.users >= 2).map((t) => '• ' + t.name) : [];
+    dc.title = factNames.length ? `Talk page debates about facts or sources:\n${factNames.join('\n')}\nClick to see them with links.` : 'Click for details';
     renderSummaryChip();
   }
 
@@ -311,6 +319,7 @@ ${`<button class="key recent" data-kind="recent" ${hlCounts.recent ? '' : 'disab
         </div>
         <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> supported, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not confirmed (grey, not a claim that it's wrong), <b class="vb u">?</b> couldn't read.</div>
       </div>
+      ${quick() ? renderTalkDebates() : ''}
       ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits, [citation needed] and other editor tags, and unreliable sources. Switch to <b>Research</b> for editor tags, source types, source age, disputes and talk page debates.</p>` : renderResearch()}
       <details><summary>Accuracy breakdown <span class="q">how is this computed?</span></summary>
         <p class="explain">${esc(r.explain.accuracy)}</p><table>${rows(r.accuracyBreakdown)}</table></details>
@@ -367,6 +376,15 @@ ${`<button class="key recent" data-kind="recent" ${hlCounts.recent ? '' : 'disab
   }
 
   // ---------- research section: disputes, source types, source age ----------
+  // Quick check: just the talk page threads about facts or sources, each linking to its section.
+  function renderTalkDebates() {
+    const list = talk && !talk.error && talk.threads ? talk.threads.filter((t) => t.fact && t.users >= 2) : [];
+    if (!list.length) return '';
+    return `<div class="disputes"><b>Talk page debates about facts or sources</b> <span class="muted small">(last 30 days)</span>
+      <ul class="talk">${list.map((t) => `<li class="fact"><a href="${esc(t.url)}" target="_blank">${esc(t.name)}</a> <span class="muted small">${t.edits} edit${t.edits === 1 ? '' : 's'}, ${t.users} ${t.users === 1 ? 'person' : 'people'}, ${ago(t.last)}</span></li>`).join('')}</ul>
+      <a class="small" href="${esc(talk.url)}" target="_blank">Open talk page</a></div>`;
+  }
+
   function renderResearch() {
     if (!research) return '';
     const d = research.disputes;
@@ -386,7 +404,7 @@ ${`<button class="key recent" data-kind="recent" ${hlCounts.recent ? '' : 'disab
     const legend = order.filter((k) => tc[k]).map((k) => `<span class="tk"><span class="sw t-${k}"></span>${esc(T[k].short)} <b>${Math.round((tc[k] / total) * 100)}%</b></span>`).join('');
     const thisYear = new Date().getFullYear();
     const secRows = research.sections.filter((x) => x.n >= 2).map((x) => `<tr${x.old ? ' class="old"' : ''}><td>${esc(x.name)}</td><td class="v">${x.median}</td><td class="v">${x.newest}</td><td class="v">${x.n}</td></tr>`).join('');
-    return `<details class="research" ${anyDispute ? 'open' : ''}><summary>Disputes ${d.banners.length || (talk && talk.factThreads) ? `<span class="pill bad">${d.banners.length + (talk && talk.factThreads ? talk.factThreads : 0)}</span>` : ''}</summary>
+    return `<details class="research disputes" ${anyDispute ? 'open' : ''}><summary>Disputes ${d.banners.length || (talk && talk.factThreads) ? `<span class="pill bad">${d.banners.length + (talk && talk.factThreads ? talk.factThreads : 0)}</span>` : ''}</summary>
         ${d.banners.length ? `<ul class="disp">${d.banners.map((b) => `<li class="${b.strong ? 'strong' : ''}">${esc(b.text)}${b.section ? ` <span class="muted small">(section: ${esc(b.section)})</span>` : ' <span class="muted small">(whole article)</span>'}</li>`).join('')}</ul>` : '<p class="muted small">No dispute or neutrality tags on the article.</p>'}
         ${inline.length ? `<p class="small">Inline tags: ${inline.map(([k, n]) => `<b>${esc(k)}</b> ×${n}`).join(', ')}</p>` : ''}
         ${talkHtml}
