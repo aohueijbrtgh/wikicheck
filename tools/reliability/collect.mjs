@@ -1,0 +1,171 @@
+// Builds the Reliability training data from the Wikipedia API. Needs internet, so it runs in GitHub Actions
+// (.github/workflows/reliability.yml); locally: node tools/reliability/collect.mjs
+// 1. Picks articles once and saves them to titles.json (random articles plus the most-viewed ones); reruns reuse them.
+// 2. For each article and snapshot date T0 it rebuilds what the extension would have seen at T0 (the 200 newest
+//    revisions, edit protection from the protection log, today's watcher count) and computes the model inputs with the
+//    extension's own code (reliabilityFeatures in scoring.js).
+// 3. Outcome: hours in the 30 days after T0 during which the article showed an edit that was later reverted.
+// Articles are split into train and test by a hash of the title. Test articles get only the newest snapshot and train
+// articles only older ones whose 30-day outcome ends before it, so the test set is later in time and unseen.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { reliabilityFeatures } from '../../scoring.js';
+
+const DIR = path.dirname(new URL(import.meta.url).pathname);
+const API = 'https://en.wikipedia.org/w/api.php';
+const UA = 'WikiCheck-reliability-fit/1.0 (https://github.com/aohueijbrtgh/wikicheck)';
+export const TRAIN_T0 = ['2025-08-01', '2025-11-01', '2026-02-01', '2026-05-01', '2026-08-01'];
+export const TEST_T0 = '2026-10-01';
+export const FEATURES = ['hits', 'exposure', 'activity', 'anon', 'protected', 'watchers', 'hits30', 'revertShare', 'quietDays', 'size', 'anon30'];
+const N_RANDOM = 3000;
+const TOP_MONTHS = ['2025/07', '2025/10', '2026/01', '2026/04', '2026/07', '2026/09'];
+const TOP_PER_MONTH = 400;
+const DAY = 86400e3;
+const REVERT_TAGS = ['mw-rollback', 'mw-undo', 'mw-manual-revert'];
+const NS = /^(Special|Wikipedia|File|Portal|Help|Category|Template|User|Talk|Draft|Module|MediaWiki):/;
+
+export const isTest = (title) => crypto.createHash('sha1').update(title).digest()[0] < 64; // 25% of articles
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function get(url, params) {
+  const u = url + (params ? '?' + new URLSearchParams({ format: 'json', formatversion: '2', maxlag: '5', ...params }) : '');
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(u, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA } });
+      if (r.status === 429 || r.status >= 500) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if (j.error?.code === 'maxlag') throw new Error('maxlag');
+      return j;
+    } catch (e) {
+      if (i >= 6) throw e;
+      await sleep(1000 * 2 ** i);
+    }
+  }
+}
+
+async function pickTitles() {
+  const random = new Set();
+  while (random.size < N_RANDOM) {
+    const j = await get(API, { action: 'query', list: 'random', rnnamespace: '0', rnfilterredir: 'nonredirects', rnlimit: '500' });
+    for (const p of j.query.random) random.add(p.title);
+  }
+  const top = new Set();
+  for (const m of TOP_MONTHS) {
+    const j = await get(`https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${m}/all-days`);
+    const arts = j.items[0].articles.map((a) => a.article.replace(/_/g, ' ')).filter((t) => t !== 'Main Page' && !NS.test(t));
+    for (const t of arts.slice(0, TOP_PER_MONTH)) top.add(t);
+  }
+  return { random: [...random].slice(0, N_RANDOM).sort(), top: [...top].filter((t) => !random.has(t)).sort() };
+}
+
+// Current watchers (history is not available) and canonical titles, 50 at a time. Disambiguation pages are skipped.
+async function pageInfo(titles) {
+  const out = {};
+  for (let i = 0; i < titles.length; i += 50) {
+    const chunk = titles.slice(i, i + 50);
+    const j = await get(API, { action: 'query', titles: chunk.join('|'), redirects: '1', prop: 'info|pageprops', inprop: 'watchers', ppprop: 'disambiguation' });
+    const norm = Object.fromEntries([...(j.query.normalized || []), ...(j.query.redirects || [])].map((n) => [n.from, n.to]));
+    const pages = Object.fromEntries((j.query.pages || []).map((p) => [p.title, p]));
+    for (const t of chunk) {
+      let c = t;
+      for (let k = 0; k < 3 && norm[c]; k++) c = norm[c];
+      const p = pages[c];
+      if (p && !p.missing && p.ns === 0 && !p.pageprops?.disambiguation) out[t] = { title: p.title, watchers: p.watchers || 0 };
+    }
+  }
+  return out;
+}
+
+// Edit protection in force at time t, rebuilt from the protection log.
+function protectionAt(log, t) {
+  const ev = log.filter((e) => Date.parse(e.timestamp) <= t).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+  if (!ev || ev.action === 'unprotect') return [];
+  const d = (ev.params?.details || []).find((x) => x.type === 'edit');
+  if (!d || d.level === '*') return [];
+  const exp = d.expiry && !/^infinit/.test(d.expiry) ? Date.parse(d.expiry) : Infinity;
+  return exp > t ? [{ type: 'edit', level: d.level }] : [];
+}
+
+// Revisions up to t1, newest first, until 200 revisions at or before t0 are in hand.
+async function revisionsBefore(title, t0, t1) {
+  const revs = [];
+  let cont = {};
+  for (let page = 0; page < 8; page++) {
+    const j = await get(API, { action: 'query', titles: title, prop: 'revisions', rvprop: 'ids|timestamp|user|tags|flags|size', rvlimit: '500', rvstart: new Date(t1).toISOString(), ...cont });
+    revs.push(...(j.query.pages?.[0]?.revisions || []));
+    if (!j.continue || revs.filter((r) => Date.parse(r.timestamp) <= t0).length >= 200) return { revs, complete: true };
+    cont = j.continue;
+  }
+  return { revs, complete: false };
+}
+
+// Hours in (t0, t1] during which the article showed an edit that was later reverted: an exposure opens at a
+// reverted edit and closes at the next revert (or at t1).
+function exposureHours(revs, t0, t1) {
+  let open = null;
+  let hours = 0;
+  for (const r of revs.slice().reverse()) {
+    const ts = Date.parse(r.timestamp);
+    if (open != null && (r.tags || []).some((t) => REVERT_TAGS.includes(t))) {
+      if (ts > t0) hours += (Math.min(ts, t1) - Math.max(open, t0)) / 3600e3;
+      open = null;
+    }
+    if ((r.tags || []).includes('mw-reverted') && open == null) open = ts;
+  }
+  if (open != null) hours += (t1 - Math.max(open, t0)) / 3600e3;
+  return hours;
+}
+
+async function snapshot(info, log, t0iso) {
+  const t0 = Date.parse(t0iso + 'T00:00:00Z');
+  const t1 = t0 + 30 * DAY;
+  const { revs, complete } = await revisionsBefore(info.title, t0, t1);
+  if (!complete) return null;
+  const before = revs.filter((r) => Date.parse(r.timestamp) <= t0).slice(0, 200);
+  if (!before.length) return null; // the article did not exist yet
+  const f = reliabilityFeatures({ page: { protection: protectionAt(log, t0), watchers: info.watchers }, allRevs: before, now: t0 });
+  return { ...f.x, hours: exposureHours(revs, t0, t1) };
+}
+
+async function pool(items, n, fn) {
+  let i = 0;
+  let done = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (i < items.length) {
+      await fn(items[i++]);
+      if (++done % 250 === 0) console.log(`${done}/${items.length} articles`);
+    }
+  }));
+}
+
+async function main() {
+  const titlesFile = path.join(DIR, 'titles.json');
+  if (!fs.existsSync(titlesFile)) fs.writeFileSync(titlesFile, JSON.stringify(await pickTitles(), null, 1) + '\n');
+  const { random, top } = JSON.parse(fs.readFileSync(titlesFile, 'utf8'));
+  const source = Object.fromEntries([...random.map((t) => [t, 'random']), ...top.map((t) => [t, 'top'])]);
+  const infos = await pageInfo(Object.keys(source));
+  const rows = [];
+  let failed = 0;
+  await pool(Object.entries(infos), 8, async ([orig, info]) => {
+    try {
+      const lj = await get(API, { action: 'query', list: 'logevents', letype: 'protect', letitle: info.title, lelimit: '100', leprop: 'timestamp|type|details' });
+      const log = lj.query?.logevents || [];
+      const test = isTest(info.title);
+      for (const t0 of test ? [TEST_T0] : TRAIN_T0) {
+        const s = await snapshot(info, log, t0);
+        if (s) rows.push({ title: info.title, source: source[orig], split: test ? 'test' : 'train', t0, ...s });
+      }
+    } catch (e) {
+      failed++;
+      console.warn(info.title, e.message);
+    }
+  });
+  rows.sort((a, b) => a.title.localeCompare(b.title) || a.t0.localeCompare(b.t0));
+  const cols = ['title', 'source', 'split', 't0', ...FEATURES, 'hours'];
+  const num = (v) => (typeof v === 'number' ? +v.toFixed(4) : v);
+  fs.writeFileSync(path.join(DIR, 'data.csv'), [cols.join(','), ...rows.map((r) => cols.map((c) => (c === 'title' ? JSON.stringify(r[c]) : num(r[c]))).join(','))].join('\n') + '\n');
+  console.log(`Wrote ${rows.length} snapshots from ${Object.keys(infos).length} articles (${failed} failed)`);
+}
+
+if (path.resolve(process.argv[1] || '') === path.resolve(new URL(import.meta.url).pathname)) await main();

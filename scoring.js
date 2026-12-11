@@ -1,4 +1,5 @@
 // WikiCheck scoring. Pure functions, no network.
+import { RELIABILITY_MODEL } from './reliability-model.js';
 
 export const EXPLAIN = {
   accuracy:
@@ -200,6 +201,45 @@ export function isTempName(u) {
   return typeof u === 'string' && /^~\d{4}-/.test(u);
 }
 
+// Inputs of the Reliability model, as the article stood at time `now`. Shared with tools/reliability, so the model
+// is trained on exactly what the extension computes. allRevs = up to 200 newest revisions, newest first.
+const isAnonRev = (r) => !!(r.anon || r.temp || r.userhidden || isTempName(r.user));
+export function reliabilityFeatures({ page, allRevs, now }) {
+  const exp = exposureStats(allRevs, now);
+  const daysCovered = allRevs.length >= 200 ? Math.max(1, (now - Date.parse(allRevs[allRevs.length - 1].timestamp)) / 86400e3) : 90;
+  const editsPer30 = (allRevs.filter((r) => now - Date.parse(r.timestamp) < 90 * 86400e3).length / Math.min(90, daysCovered)) * 30;
+  const recent = allRevs.slice(0, 50);
+  const anonFrac = recent.length ? recent.filter(isAnonRev).length / recent.length : 0;
+  const protEdit = (page.protection || []).some((p) => p.type === 'edit' && p.level !== '*') ? 1 : 0;
+  const last30 = allRevs.filter((r) => now - Date.parse(r.timestamp) < 30 * 86400e3);
+  const x = {
+    hits: Math.log1p(exp.revertedPer30),
+    exposure: Math.sqrt(exp.share) * 10,
+    activity: Math.log1p(editsPer30),
+    anon: anonFrac,
+    protected: protEdit,
+    watchers: Math.log1p(Math.max(0, page.watchers || 0)),
+    // Extra candidates (used only if the fit picks them).
+    hits30: Math.log1p(last30.filter((r) => (r.tags || []).includes(REVERTED_TAG)).length),
+    revertShare: exp.edits ? exp.reverted / exp.edits : 0,
+    quietDays: allRevs.length ? Math.log1p((now - Date.parse(allRevs[0].timestamp)) / 86400e3) : Math.log1p(365),
+    size: Math.log1p((allRevs[0]?.size || 0) / 1000),
+    anon30: last30.length ? last30.filter(isAnonRev).length / last30.length : 0
+  };
+  return { exp, editsPer30, anonFrac, protEdit, x };
+}
+
+// Chance (0 to 1) that the article shows reverted content for hours in the next 30 days.
+export function reliabilityRisk(x, model = RELIABILITY_MODEL) {
+  return 1 / (1 + Math.exp(-(model.intercept + reliabilityContribution(x, model.features, model))));
+}
+// Sum of the named features' terms in the model's score (features the model doesn't use add 0).
+export function reliabilityContribution(x, names, model = RELIABILITY_MODEL) {
+  let z = 0;
+  model.features.forEach((f, k) => { if (names.includes(f)) z += model.weights[k] * (x[f] - model.mean[k]) / model.sd[k]; });
+  return z;
+}
+
 const fmtDuration = (min) => (min == null ? 'n/a' : min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} days`);
 
 export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, viewingOld, host, now }) {
@@ -300,22 +340,13 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   const weekAgo = now - 7 * 86400e3;
   const recentReverts = revs.filter((r) => Date.parse(r.timestamp) > weekAgo && (r.tags || []).some((t) => REVERT_TAGS.includes(t))).length;
   const editsLastWeek = revs.filter((r) => Date.parse(r.timestamp) > weekAgo).length;
-  // Fitted on 310 English Wikipedia articles (2026-12): each was scored as it stood 45 days earlier, then checked for
-  // whether it showed later-reverted content for more than a few hours in the following 30 days. Logistic regression on
-  // standardized features; cross-validated AUC 0.85 (the hand-weighted formula it replaces scored 0.28, worse than chance).
-  // The strongest signals are how often the article was hit before and how busy and prominent it is.
-  const daysCovered = allRevs.length >= 200 ? Math.max(1, (now - Date.parse(allRevs[allRevs.length - 1].timestamp)) / 86400e3) : 90;
-  const editsPer30 = (allRevs.filter((r) => now - Date.parse(r.timestamp) < 90 * 86400e3).length / Math.min(90, daysCovered)) * 30;
-  const anonFrac = windowRevs.length ? windowRevs.filter((r) => r._anon).length / windowRevs.length : 0;
-  const protEdit = (page.protection || []).some((p) => p.type === 'edit' && p.level !== '*') ? 1 : 0;
-  const X = [Math.log1p(exp.revertedPer30), Math.sqrt(exp.share) * 10, Math.log1p(editsPer30), anonFrac, protEdit, Math.log1p(Math.max(0, page.watchers || 0))];
-  const MU = [0.143, 0.261, 0.731, 0.085, 0.087, 2.282], SD = [0.315, 0.474, 0.807, 0.150, 0.282, 2.655], W = [0.29, 0.07, 0.38, -0.14, 0.29, 0.20];
-  let z = -4.16;
-  for (let k = 0; k < 6; k++) z += W[k] * (X[k] - MU[k]) / SD[k];
-  const riskPct = 100 / (1 + Math.exp(-z)); // chance of showing reverted content for hours in the next 30 days
+  // Logistic regression fitted by tools/reliability/fit.mjs; reliability-model.js says on what data and how well it tested.
+  const rf = reliabilityFeatures({ page, allRevs, now });
+  const { editsPer30, protEdit, anonFrac } = rf;
+  const riskPct = reliabilityRisk(rf.x) * 100; // chance of showing reverted content for hours in the next 30 days
   // Protection and watchers raise the risk estimate (they mark pages that attract vandalism). When they are a big part
   // of why the score is low, say so, since readers expect a protected, watched page to be safer.
-  const targetZ = W[4] * (X[4] - MU[4]) / SD[4] + W[5] * (X[5] - MU[5]) / SD[5];
+  const targetZ = reliabilityContribution(rf.x, ['protected', 'watchers']);
   const bigWatch = (page.watchers || 0) >= 2000;
   const reliabilityTag = targetZ < 0.4 ? null : protEdit && bigWatch ? '🛡 Protected, watched target' : protEdit ? '🛡 Protected target' : '👁 Watched target';
   const reliabilityNote = targetZ < 0.4 ? null
