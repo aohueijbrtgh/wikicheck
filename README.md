@@ -13,9 +13,8 @@ It's free. It needs no account, no API key and no paid service, and its AI model
 
 You need Google Chrome (or another Chromium browser such as Edge or Brave).
 
-1. **Get the extension files.**
-   - From a release zip: unzip `wikicheck-extension.zip` into a folder you'll keep, such as `Downloads\wikicheck-extension`. Chrome loads the extension from this folder every time, so don't delete or move it.
-   - From this code: run `./build.sh`, then unzip `dist/wikicheck-extension.zip` the same way.
+1. **Download it.** On this repository's GitHub page, open **Releases** (on the right), and under the newest version download **wikicheck-extension.zip**. Unzip it into a folder you'll keep, such as `Downloads\wikicheck-extension`. Chrome loads the extension from this folder every time, so don't delete or move it.
+   - Or click the green **Code** button, choose **Download ZIP**, and unzip that. This works too: Chrome ignores the extra files.
 2. Open `chrome://extensions` in Chrome.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose the folder from step 1, the one that contains `manifest.json`.
@@ -23,7 +22,7 @@ You need Google Chrome (or another Chromium browser such as Edge or Brave).
 
 ### Updating to a new version
 
-Replace the files in the same folder with the new ones. Then go to `chrome://extensions` and click the round **reload** arrow on the WikiCheck card. Reload any open Wikipedia tabs afterwards.
+Download the newest release and unzip it over the same folder, replacing the old files. Then go to `chrome://extensions` and click the round **reload** arrow on the WikiCheck card. Reload any open Wikipedia tabs afterwards.
 
 ## Using it
 
@@ -101,7 +100,11 @@ GitHub runs these on every push (`.github/workflows/ci.yml`) and builds the zip 
 
 ### Building
 
+You don't need to build anything to use WikiCheck: Chrome can load this folder as it is. The build only makes a clean zip.
+
 - `./build.sh` writes `dist/wikicheck-extension.zip` for testing. It keeps `devreload.js`, a hook that reloads the extension after new files are unzipped.
 - `./build.sh --release` writes the Chrome Web Store version, with the reload hook and its handler in `background.js` removed.
 
 Both leave out `tests/`, the build and test setup files, and any `.pem` or `.crx` key files. Never commit a `.pem` key file.
+
+To publish a release, update `version` in `manifest.json`, commit, then push a matching tag (for example `git tag v2.4.1 && git push origin v2.4.1`). GitHub builds the release zip and attaches it to a new release.
