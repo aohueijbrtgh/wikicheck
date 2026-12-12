@@ -110,7 +110,7 @@ globalThis.WikiCheckHL = (() => {
     if (globalThis.CSS && CSS.highlights) { CSS.highlights.delete('wc-recent-sent'); CSS.highlights.delete('wc-sus-sent'); }
   }
 
-  const { ago, esc } = globalThis.WikiCheckUtil;
+  const { ago, esc, isDark } = globalThis.WikiCheckUtil;
 
   function apply(root, result, opts) {
     clear();
@@ -293,9 +293,7 @@ globalThis.WikiCheckHL = (() => {
     if (!m) return;
     ensureTip();
     clearTimeout(hideTimer);
-    const h = document.documentElement.classList;
-    tipHost.classList.toggle('dark', h.contains('skin-theme-clientpref-night') ||
-      (h.contains('skin-theme-clientpref-os') && matchMedia('(prefers-color-scheme: dark)').matches));
+    tipHost.classList.toggle('dark', isDark());
     let html;
     if (m.kind === 'src') {
       html = `<div class="hd">⚠ ${esc(m.label)} source</div><div class="bd">

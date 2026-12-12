@@ -43,7 +43,8 @@
   .node .lbl { font-size: 11px; font-weight: 500; fill: var(--fg); paint-order: stroke; stroke: var(--bg); stroke-width: 3.5px; stroke-linejoin: round; pointer-events: none; }
   .node.center .lbl { font-weight: 700; font-size: 12.5px; }
   .node.minor .lbl { display: none; }
-  .node.minor:hover .lbl, .node.hit .lbl, .node.focus .lbl { display: inline; }
+  .node.lbl-off .lbl { display: none; } /* would overlap another label: shown on hover */
+  .node.minor:hover .lbl, .node.lbl-off:hover .lbl, .node.hit .lbl, .node.focus .lbl { display: inline; }
   .node:hover .ring, .node.hit .ring { stroke: var(--fg); }
   .node.hit .ring { stroke-width: 3.5; }
   .dim, .edge.dim, .edge.both.dim { opacity: .1; }

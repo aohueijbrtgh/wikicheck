@@ -52,7 +52,7 @@ Click a mark to see the passage WikiCheck found, the best source for each part o
 
 After **Check all**, the badge at the top shows a summary such as **✓ 68% supported**: the share of citations with a readable source that back their sentence. Hover it for the full split.
 
-**Saved checks:** the marks, the summary and the downloaded source text are saved on your computer, so when you reopen an article they come straight back, and a new check doesn't download the same sources again. Downloaded sources are kept for 30 days. To clear them, click the WikiCheck icon and choose **Forget saved checks**. A new version of WikiCheck starts with fresh marks, but it still reuses the saved sources.
+**Saved checks:** the marks, the summary and the downloaded source text are saved on your computer, so when you reopen an article they come straight back, and a new check doesn't download the same sources again. Downloaded sources are kept for 30 days. To clear them, click the WikiCheck icon and choose **Forget saved checks**. Saved marks carry over to new versions of WikiCheck, unless an update changes how citations are judged; then the marks start fresh, but the saved sources are still reused.
 
 **How much to trust it:** a ✓ was right in about 9 out of 10 hand-checked cases. Treat ✓ as "very likely fine" and grey ✗ as "worth a look", not as proof either way.
 

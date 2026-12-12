@@ -59,16 +59,16 @@ globalThis.WikiCheckMatch = (() => {
   ).split(/\s+/));
   // Groups of words that usually mean the same thing in an encyclopedic claim; each maps to the first.
   const SYN_GROUPS = [
-    'birth born', 'death die dead deceas', 'kill slain murder', 'begin start commenc launch initi', 'end finish conclud cease',
+    'birth born', 'death die dead deceas mortal fatal', 'kill slain murder', 'begin start commenc launch initi', 'end finish conclud cease',
     'buy purchas acquir acquisit', 'larg big biggest largest greatest major', 'small littl smallest tini', 'increas rise rose risen grow grew grown growth gain',
     'decreas declin fall fell fallen drop reduc reduct', 'earliest first', 'found establish creat form', 'win won victori',
     'lose lost defeat', 'marri wed wife husband spous', 'child son daughter', 'releas publish issu',
     'film movi', 'compani firm corpor busi', 'percent per cent', 'studi research', 'peopl person individu resid inhabit',
     'produc product manufactur make made output', 'cost price', 'citi town', 'locat situat', 'appoint name', 'build construct built',
     'consid regard', 'show demonstr reveal', 'often frequent common', 'world global worldwid', 'popular wide',
-    'leav left depart', 'move relocat', 'use util employ', 'help aid assist', 'arriv reach', 'death mortal fatal',
+    'leav left depart', 'move relocat', 'use util employ', 'help aid assist', 'arriv reach',
     'receiv award', 'sale sold sell', 'record set', 'approxim estim', 'author writer', 'king monarch', 'war conflict',
-    'leader head chief', 'govern administr', 'region area', 'larger bigger', 'smaller'
+    'leader head chief', 'govern administr', 'region area', 'larger bigger'
   ];
   const SYN = new Map();
   for (const g of SYN_GROUPS) { const ws = g.split(' '); for (const w of ws) if (!SYN.has(w)) SYN.set(w, ws[0]); }
@@ -80,7 +80,7 @@ globalThis.WikiCheckMatch = (() => {
     fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, dozen: 12 };
   const ORDINALS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11,
     twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19, twentieth: 20, 'twenty-first': 21 };
-  const MULT = { thousand: 1e3, k: 1e3, million: 1e6, mn: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9, trillion: 1e12, tn: 1e12 };
+  const MULT = { thousand: 1e3, million: 1e6, mn: 1e6, billion: 1e9, bn: 1e9, trillion: 1e12, tn: 1e12 };
   const MONTHS = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
     aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
 
@@ -133,7 +133,7 @@ globalThis.WikiCheckMatch = (() => {
         const f = fold(part);
         if (!f) continue;
         if (MULT[f] && prevMultTarget && f.length > 2 && out[out.length - 1] === prevMultTarget) {
-          // "11 million" written with a space after a bare number already captured: rescale.
+          // A multiplier the number pattern didn't take ("11-million"): skip it rather than count it as a word.
           continue;
         }
         if (NUMWORDS[f] != null) { out.push({ keys: numKeys(NUMWORDS[f]), raw: part, num: true, word: true, idx: m.index }); continue; }
@@ -286,9 +286,13 @@ globalThis.WikiCheckMatch = (() => {
     const passage = sents.slice(best.i, best.i + best.len);
     // Figures in the claim the source never mentions, skipping unit conversions in brackets and "As of 2021",
     // which Wikipedia adds itself.
-    const plain = claim.replace(/\([^()]*\)/g, ' ').replace(/\b[Aa]s of (?:\w+ )?\d{4}/g, ' ');
+    const plain = plainClaim(claim);
     const missingNums = terms.filter((t) => t.kind === 'num' && !inDoc(t));
     const missingFigures = missingNums.filter((t) => t.strong && plain.includes(t.raw));
+    // Figures the source mentions somewhere, but not in or right next to the matched passage: "2070" in the
+    // sentence may be backed by a passage that says 2080, with 2070 elsewhere in the source.
+    const near = sents.slice(Math.max(0, best.i - 1), best.i + best.len + 1).map((s) => s.text).join(' ');
+    const figuresOffPassage = figuresNotIn(terms, plain, near).filter((t) => inDoc(t));
     return {
       terms,
       total,
@@ -301,6 +305,7 @@ globalThis.WikiCheckMatch = (() => {
       missing: terms.filter((t) => !inDoc(t)),
       missingNums,
       missingFigures,
+      figuresOffPassage,
       candidates,
       prose: P.prose,
       numsInPassage: terms.filter((t) => t.kind === 'num' && best.hits.has(t.key)),
@@ -309,6 +314,19 @@ globalThis.WikiCheckMatch = (() => {
       docCoverage: docCov,
       words: P.words
     };
+  }
+
+  // The claim's specific figures (years, amounts) that a piece of text doesn't mention.
+  function figuresNotIn(terms, plain, text) {
+    const keys = new Set();
+    for (const t of tokens(text)) for (const k of t.keys) keys.add(k);
+    return terms.filter((t) => t.strong && plain.includes(t.raw) && !t.keys.some((k) => keys.has(k)));
+  }
+  function plainClaim(claim) { return claim.replace(/\([^()]*\)/g, ' ').replace(/\b[Aa]s of (?:\w+ )?\d{4}/g, ' '); }
+  // Same check for a passage chosen later (the one the on-device model rated closest in meaning).
+  function figuresOffText(claim, text, missingFigures = []) {
+    const { terms } = claimTerms(claim);
+    return figuresNotIn(terms, plainClaim(claim), text).filter((t) => !missingFigures.some((x) => x.raw === t.raw));
   }
 
   // Text fragment (#:~:text=) so the source opens scrolled to the passage, where the browser supports it.
@@ -329,6 +347,7 @@ globalThis.WikiCheckMatch = (() => {
   // The rest of the real citations score lower, mostly because the source words it differently,
   // so "not found" means the words weren't found, not that the claim is false.
   const T = { good: 0.46, mid: 0.34, minProse: 150 };
+  // On WiCE's harder cases (same topic, not backed) 23% of unsupported sentences still reach "Supported": see tools/eval/RESULTS.md.
   const TA = { good: 0.64, mid: 0.56 }; // with the on-device model: catches 90% of truly supported sentences at about 3% false matches (27 articles)
   // Word matching plus the on-device sentence model (cosine similarity between the claim and the best candidate
   // passages). Logistic model fitted on the tuning citations; see T for the thresholds.
@@ -341,8 +360,11 @@ globalThis.WikiCheckMatch = (() => {
     const nums = (list) => list.map((t) => `<b>${esc(t.raw)}</b>`).join(', ');
     if (m.total < 2.5) return { cls: 'unk', label: 'Too little to match', note: 'This sentence has too few distinctive words to check by text matching.' };
     const abstractOnly = kind === 'abstract';
-    const figs = m.missingFigures || [];
-    const figNote = figs.length ? ` The source never mentions ${nums(figs)}, so check that figure.` : '';
+    const never = m.missingFigures || [];
+    const off = (m.figuresOffPassage || []).filter((t) => !never.some((x) => x.raw === t.raw));
+    const figs = [...never, ...off];
+    const figNote = (never.length ? ` The source never mentions ${nums(never)}, so check that figure.` : '') +
+      (off.length ? ` The matching passage doesn't mention ${nums(off)} (the source does elsewhere), so check that figure.` : '');
     const t = m.ai ? TA : T;
     const figsIn = (m.numsInPassage || []).filter((x) => /\d/.test(x.raw)); // figures only, not words like "first"
     if (m.score >= t.good && !figs.length) return { cls: 'good', label: 'Supported', note: (m.ai ? 'The source says the same thing, in meaning if not in the same words' : 'A passage in the source covers this sentence\'s key terms') + (figsIn.length ? ', including ' + nums(figsIn) : '') + '.' };
@@ -447,5 +469,5 @@ globalThis.WikiCheckMatch = (() => {
     return { direct: [...new Set(direct)], archived: [...new Set(archived)], ids: [...new Set(ids)], doi, pmc, access, isBook: /\bISBN\b/.test(el.textContent) };
   }
 
-  return { match, prepare, verdict, withAI, AI, claimTerms, tokens, porter, claimFor, refItem, sourcesOf, splitSentences, T, TA };
+  return { match, prepare, verdict, withAI, AI, claimTerms, tokens, porter, claimFor, refItem, sourcesOf, splitSentences, figuresOffText, T, TA };
 })();

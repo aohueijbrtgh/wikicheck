@@ -27,15 +27,15 @@ jobs:
       - name: Build the extension zips
         run: |
           sh build.sh
-          if unzip -l dist/wikicheck-extension.zip | grep -E '\.pem$|tests/|node_modules/|\.github/'; then
+          if unzip -l dist/wikicheck-extension.zip | grep -E '\.pem$|tests/|tools/|CLAUDE\.md|node_modules/|\.github/'; then
             echo "The zip contains files that must not ship"; exit 1
           fi
           cp dist/wikicheck-extension.zip dist/wikicheck-extension-dev.zip
           sh build.sh --release
-          if unzip -l dist/wikicheck-extension.zip | grep -E 'devreload|\.pem$|tests/|node_modules/|\.github/'; then
+          if unzip -l dist/wikicheck-extension.zip | grep -E 'devreload|\.pem$|tests/|tools/|CLAUDE\.md|node_modules/|\.github/'; then
             echo "The release zip contains files that must not ship"; exit 1
           fi
-          if unzip -p dist/wikicheck-extension.zip background.js manifest.json | grep -q devReload\|devreload; then
+          if unzip -p dist/wikicheck-extension.zip background.js manifest.json | grep -qE 'devReload|devreload'; then
             echo "The release zip still has the dev reload hook"; exit 1
           fi
       - name: Keep the zips (Actions run page > Artifacts; unzip, then unzip the inner zip)

@@ -73,12 +73,8 @@ const BAD = [
 const BAD_RE = new RegExp(`\\b(${BAD.join('|')})\\b`, 'gi');
 const SELF_RE = /\b(is my (bf|gf|boyfriend|girlfriend|bestie|friend)|was here|i love you|i am the best|my name is|follow me|subscribe to)\b/gi;
 
-function decode(s) {
-  return s
-    .replace(/<[^>]+>/g, '')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&');
-}
+// Diff HTML to plain text (decodeEntities is defined further down, with the highlight helpers).
+const decode = (s) => decodeEntities(s.replace(/<[^>]+>/g, ''));
 
 function cells(html, cls) {
   const out = [];

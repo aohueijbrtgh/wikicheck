@@ -13,9 +13,9 @@
   const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
   const m = canonical.match(/\/wiki\/([^?#]+)/);
   if (!m) return;
-  const title = decodeURIComponent(m[1]).replace(/_/g, ' ');
+  const { esc, ago, isDark, decode } = globalThis.WikiCheckUtil;
+  const title = decode(m[1]).replace(/_/g, ' ');
   const oldid = params.get('oldid');
-  const { esc, ago, isDark } = globalThis.WikiCheckUtil;
 
   let lastResult = null;
   let lastError = null;
@@ -79,7 +79,7 @@
       if (a.closest(LINK_SKIP) || a.hostname !== location.hostname) continue;
       const m = a.pathname.match(/^\/wiki\/([^#?]+)/);
       if (!m) continue;
-      const t = decodeURIComponent(m[1]).replace(/_/g, ' ');
+      const t = decode(m[1]).replace(/_/g, ' ');
       if (/^[^:]+:/.test(t) && !/^[^:]+: /.test(t)) continue; // namespaces like File:, Help:, Category:
       if (t === title) continue;
       let e = byTitle.get(t);
@@ -180,6 +180,7 @@
     const fromDisputes = e.composedPath().includes(badge.querySelector('.dispchip'));
     panel.hidden = fromDisputes ? false : !panel.hidden;
     if (!panel.hidden) {
+      panel.scrollTop = 0; // a newly opened panel starts at the top
       renderPanel();
       loadHistory();
       // The dispute / talk debate chip jumps straight to the list of debates.
@@ -295,7 +296,20 @@
       <td class="s">${x.score == null ? '' : `<span class="pill ${tone(x.score)}">${x.score}</span>`}</td></tr>`).join('');
   }
 
+  // Redraws the panel but keeps your place: open or closed sections and the scroll position stay as they were,
+  // so the panel doesn't jump when the talk page, history or new results arrive.
+  const sectionKey = (d) => (d.querySelector('summary')?.firstChild?.textContent || '').replace(/[\d()]/g, '').trim();
   function renderPanel() {
+    const open = new Map([...panel.querySelectorAll('details')].map((d) => [sectionKey(d), d.open]));
+    const top = panel.scrollTop;
+    drawPanel();
+    for (const d of panel.querySelectorAll('details')) {
+      const k = sectionKey(d);
+      if (open.has(k) && d.open !== open.get(k)) d.open = open.get(k);
+    }
+    panel.scrollTop = top;
+  }
+  function drawPanel() {
     if (lastError) {
       panel.innerHTML = `<div class="hd"><b>WikiCheck</b></div><p class="muted">Could not score this page: ${esc(lastError)}</p>
         <button class="btn refresh">Try again</button>`;
@@ -534,7 +548,10 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
 
   // ---------- saved checks ----------
   // Marks and the "Check all" summary are kept per article in chrome.storage.local (on this computer only),
-  // so they come back when the article is reopened. Results from another WikiCheck version are ignored.
+  // so they come back when the article is reopened. They survive WikiCheck updates unless the checker itself
+  // changed (WikiCheckClaim.FORMAT); checks saved before formats existed count as format 1 if made by 2.6.3.
+  const CHECK_FORMAT = globalThis.WikiCheckClaim.FORMAT;
+  const sameFormat = (saved) => saved.fmt != null ? saved.fmt === CHECK_FORMAT : CHECK_FORMAT === 1 && saved.ver === '2.6.3';
   const checksKey = `checks|${location.hostname}|${title}`;
   let saveTimer = null;
   function saveChecks(now) {
@@ -543,7 +560,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       const marks = WikiCheckVerify.marks();
       if (!Object.keys(marks).length) return;
       const counts = lastCheck && lastCheck.finished && !lastCheck.needPermission ? (({ savedAt, ...c }) => c)(lastCheck) : (await chrome.storage.local.get(checksKey))[checksKey]?.counts || null;
-      await chrome.storage.local.set({ [checksKey]: { ver: VERSION, t: Date.now(), counts, marks } });
+      await chrome.storage.local.set({ [checksKey]: { ver: VERSION, fmt: CHECK_FORMAT, t: Date.now(), counts, marks } });
       if (now) pruneChecks();
     }, now ? 0 : 1500);
   }
@@ -559,7 +576,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
     restored = true;
     chrome.storage.local.get(checksKey, (o) => {
       const saved = o[checksKey];
-      if (!saved || saved.ver !== VERSION) return;
+      if (!saved || !sameFormat(saved)) return;
       WikiCheckVerify.restore(saved.marks || {});
       if (saved.counts && !lastCheck) { lastCheck = { ...saved.counts, finished: true, savedAt: new Date(saved.t).toISOString() }; renderSummaryChip(); refreshPanel(); }
     });

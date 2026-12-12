@@ -5,8 +5,8 @@ A Manifest V3 Chrome extension that scores Wikipedia articles and checks citatio
 ## Commands
 
 - `npm install` once, then `npm run check` runs lint, tests and the release build. CI runs the same thing.
-- `npm test` runs `node --test tests/*.test.mjs` (no network: Chrome and Wikipedia are faked). `npm run lint` runs eslint, which mostly checks `no-undef`. If you add a page-script global, add it to `eslint.config.mjs`.
-- `sh build.sh` makes the dev zip (keeps the self-reload hook). `sh build.sh --release` makes the store zip (drops `devreload.js` and the `// DEV-ONLY-START … DEV-ONLY-END` block in `background.js`). Output goes to `dist/wikicheck-extension.zip`.
+- `npm test` runs `node --test tests/*.test.mjs` (no network: Chrome and Wikipedia are faked). `npm run lint` runs eslint (page scripts and tests), which mostly checks `no-undef`. If you add a page-script global, add it to `eslint.config.mjs`.
+- `sh build.sh` makes the dev zip (keeps the self-reload hook). `sh build.sh --release` makes the store zip (drops `devreload.js` and the `// DEV-ONLY-START … DEV-ONLY-END` block in `background.js`). Output goes to `dist/wikicheck-extension.zip`. It ships an allowlist (top-level `.js`/`.html`/`.css`, manifest, LICENSE, PRIVACY.md, `icons/*.png`, `lib/`); `tools/install-wikicheck.ps1` uses the same list.
 
 ## Files
 
@@ -15,6 +15,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | File | What it does |
 |---|---|
 | `background.js` | Service worker (ES module). Fetches page info, revisions and Lift Wing data, calls `computeScores`, caches results. Message types: analyze, prefetch, history, talk, rsp, readCitation, rerank, grantSources, clearSaved, openMap, devReload (dev only). |
+| `wikiapi.js` | `mwFetch`: one MediaWiki API call (JSON, 12 s timeout), shared by the background and the map. |
 | `scoring.js` | Pure scoring functions, no network: `computeScores` (Accuracy and Reliability 0 to 100), `exposureStats`, vandalism heuristics (`scanAddedText`, `segmentLooksBad`). The weights were fitted on graded articles, so change them with care. |
 | `content.js` | Badge next to the title and the details panel (in a shadow root, styled by `panel-style.js`, plus `content.css`). Wires up everything else. |
 | `domsignals.js` | Counts words, refs, inline tags, banners and cited paragraphs for the Accuracy score. |
@@ -23,7 +24,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `research.js` | Source types, source age by section, and dispute tags, all read from the page. |
 | `verify.js` | The citation checker UI ("✓ check" and "Check all"), marks, and saved checks. |
 | `match.js` | Word-level matcher: finds the passage in a source that best covers a sentence. No AI. |
-| `claimcheck.js` | Judges the whole sentence and its parts against all of its sources together. |
+| `claimcheck.js` | Judges the whole sentence and its parts against all of its sources together. `FORMAT` versions the verdicts: bump it when a change can alter a verdict, or saved checks from older versions will be shown as if current. |
 | `extract.js` | Gets readable source text from HTML or PDF, a DOI's open-access text, the archive link, or Wayback. Runs in the offscreen page. |
 | `offscreen.html/js` | Hidden page with a DOM parser and pdf.js. Hosts `extract.js` and `semantic.js`. |
 | `semantic.js` | On-device model (transformers.js plus ONNX wasm in `lib/`) used to rerank passages. |
@@ -34,7 +35,8 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `util.js` | Shared helpers (HTML escaping etc.). |
 | `devreload.js` | Dev only. Opening `https://*.wikipedia.org/wiki/…#wikicheck-reload-<token>` reloads the unpacked extension. The token is in `background.js`. |
 | `lib/` | Vendored pdf.js, transformers.js and onnxruntime wasm, with their licenses. Don't edit. |
-| `tests/` | node:test suites: background (faked end to end), claimcheck, match, manifest (every file the manifest names exists). |
+| `tests/` | node:test suites: background (faked end to end), scoring, claimcheck, match, manifest (every file the manifest names exists). Linted too. |
+| `tools/eval/` | Measures the source check on the WiCE dataset (`wice-eval.mjs`, `fetch-wice.sh`, results in `RESULTS.md`). Not shipped. |
 | `tools/install-wikicheck.ps1` | Installs any version into the user's unpacked folder on Windows (see below). Not shipped. |
 
 ## Releasing
