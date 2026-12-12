@@ -161,7 +161,7 @@ async function snapshot(info, log, views, t0iso) {
   const before = revs.filter((r) => Date.parse(r.timestamp) <= t0).slice(0, 200);
   if (!before.length) return null; // the article did not exist yet
   const rr = [];
-  for (const r of before.slice(0, 3)) {
+  for (const r of before.slice(0, 1)) { // the newest edit only: one Lift Wing call per snapshot keeps the run under a few hours
     rrCalls++;
     const p = await revertRisk(r.revid);
     if (p != null) { rr.push(p); rrOk++; }
@@ -190,7 +190,7 @@ async function main() {
   const infos = await pageInfo(Object.keys(source));
   const rows = [];
   let failed = 0;
-  await pool(Object.entries(infos), 8, async ([orig, info]) => {
+  await pool(Object.entries(infos), 10, async ([orig, info]) => {
     try {
       const lj = await get(API, { action: 'query', list: 'logevents', letype: 'protect', letitle: info.title, lelimit: '100', leprop: 'timestamp|type|details' });
       const log = lj.query?.logevents || [];
