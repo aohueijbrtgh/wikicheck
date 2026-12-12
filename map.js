@@ -198,7 +198,10 @@ function layout(g) {
     draw(g);
     alpha *= 0.985;
     if (alpha > 0.02) anim = requestAnimationFrame(tick);
-    else if (!viewMoved) fit(); // settle into view once the layout stops, unless you've moved it
+    else {
+      placeLabels(g);
+      if (!viewMoved) fit(); // settle into view once the layout stops, unless you've moved it
+    }
   };
   anim = requestAnimationFrame(tick);
 }
@@ -269,6 +272,27 @@ function draw(g) {
   for (const d of g.nodes) d.el.setAttribute('transform', `translate(${d.x},${d.y})`);
 }
 
+// Labels that would overlap: each label sits below its circle, or above it if that's free; if neither is
+// free it's hidden until you hover the article. Bigger (more mentioned) articles get their pick first.
+function placeLabels(g) {
+  const placed = [];
+  const clash = (b) => placed.some((p) => b.x < p.x + p.w && p.x < b.x + b.w && b.y < p.y + p.h && p.y < b.y + b.h);
+  const order = g.nodes.slice().sort((a, b) => (a.rel === 'center' ? -1 : b.rel === 'center' ? 1 : b.r - a.r || (b.count ?? -1) - (a.count ?? -1)));
+  for (const d of order) {
+    const t = d.el.querySelector('.lbl');
+    d.el.classList.remove('lbl-off');
+    t.setAttribute('dy', d.r + 13);
+    if (d.el.classList.contains('minor')) continue; // hidden until hover anyway
+    const bb = t.getBBox(); // in the node's own coordinates, label below the circle
+    const box = (shift) => ({ x: d.x + bb.x - 2, y: d.y + bb.y + shift - 1, w: bb.width + 4, h: bb.height + 2 });
+    const below = box(0), above = box(-(2 * d.r + 18)); // dy goes from r + 13 to -(r + 5)
+    if (!clash(below)) placed.push(below);
+    else if (d.rel !== 'center' && !clash(above)) { t.setAttribute('dy', -(d.r + 5)); placed.push(above); }
+    else if (d.rel === 'center') placed.push(below);
+    else d.el.classList.add('lbl-off');
+  }
+}
+
 // Highlights articles whose title contains the search text.
 function applyFind() {
   if (!graph) return;
@@ -323,6 +347,7 @@ function wireNode(d, g) {
     showTip(d, ev);
   });
   d.el.addEventListener('pointerup', () => {
+    if (down && moved) placeLabels(g); // a dragged article may now overlap, or free up, other labels
     if (down && !moved && d.rel !== 'center') go(d.id);
     down = null;
   });
@@ -441,7 +466,7 @@ $('max').onchange = () => setMax($('max').value, true);
 ['showOut', 'showIn'].forEach((id) => ($(id).onchange = () => load(true)));
 $('allLabels').onchange = () => {
   chrome.storage.sync.set({ mapAllLabels: $('allLabels').checked });
-  if (graph) { render(graph); draw(graph); }
+  if (graph) { render(graph); draw(graph); placeLabels(graph); }
 };
 $('find').oninput = applyFind;
 $('fit').onclick = fit;
