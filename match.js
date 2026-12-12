@@ -347,6 +347,7 @@ globalThis.WikiCheckMatch = (() => {
   // The rest of the real citations score lower, mostly because the source words it differently,
   // so "not found" means the words weren't found, not that the claim is false.
   const T = { good: 0.46, mid: 0.34, minProse: 150 };
+  // On WiCE's harder cases (same topic, not backed) 23% of unsupported sentences still reach "Supported": see tools/eval/RESULTS.md.
   const TA = { good: 0.64, mid: 0.56 }; // with the on-device model: catches 90% of truly supported sentences at about 3% false matches (27 articles)
   // Word matching plus the on-device sentence model (cosine similarity between the claim and the best candidate
   // passages). Logistic model fitted on the tuning citations; see T for the thresholds.

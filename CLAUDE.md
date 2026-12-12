@@ -36,6 +36,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `devreload.js` | Dev only. Opening `https://*.wikipedia.org/wiki/…#wikicheck-reload-<token>` reloads the unpacked extension. The token is in `background.js`. |
 | `lib/` | Vendored pdf.js, transformers.js and onnxruntime wasm, with their licenses. Don't edit. |
 | `tests/` | node:test suites: background (faked end to end), scoring, claimcheck, match, manifest (every file the manifest names exists). Linted too. |
+| `tools/eval/` | Measures the source check on the WiCE dataset (`wice-eval.mjs`, `fetch-wice.sh`, results in `RESULTS.md`). Not shipped. |
 | `tools/install-wikicheck.ps1` | Installs any version into the user's unpacked folder on Windows (see below). Not shipped. |
 
 ## Releasing
