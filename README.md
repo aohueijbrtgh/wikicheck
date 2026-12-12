@@ -30,6 +30,8 @@ Download the newest release and unzip it over the same folder, replacing the old
 
 Open any Wikipedia article. A small badge with the article's scores appears next to the title. Click it to open the panel with the details.
 
+The first time you install WikiCheck, it opens a short tour on a made-up demo article that shows every feature at once. **Show the tour again** in the toolbar popup (or the link on the help page) brings it back.
+
 ### Scores
 
 - **Accuracy (0–100)** comes from the article's quality grade and Wikimedia's article-quality model, how well it's cited (citations per 1,000 words, paragraphs with no citation, [citation needed] tags), how many of its sources Wikipedia rates unreliable, and cleanup or dispute tags. It's a rough guide to sourcing and upkeep, not a check of whether the facts are true.
@@ -107,6 +109,7 @@ The model runs on your computer. Article and source text are never sent to Huggi
 - `content.js`, `highlight.js`, `panel-style.js`, `domsignals.js`, `research.js`, `sources.js`: the badge, panel and highlights on the page
 - `match.js`, `claimcheck.js`, `verify.js`, `extract.js`, `semantic.js`, `offscreen.js`: source checking
 - `popup.*`, `help.*`, `map.*`, `grant.*`: the settings popup, help page, link map and permission page
+- `demo.*`, `demo-data.js`, `tour.js`: the demo article and its guided tour (runs the real page scripts on made-up data, with no network)
 - `icons/`: the extension's icons (`icons/src/` holds the SVG drawings they are made from)
 - `lib/`: Transformers.js (Apache-2.0) with ONNX Runtime Web (MIT), and pdf.js (Apache-2.0), each with its licence file
 - `tests/`: automatic tests

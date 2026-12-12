@@ -37,10 +37,11 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `popup.html/js` | Toolbar popup: settings, storage used, and "Forget saved checks". |
 | `grant.html/js` | Tab that asks for the optional `<all_urls>` permission needed for source checks. |
 | `help.html/js` | Help page. |
+| `demo.html/css`, `demo-data.js`, `demo.js`, `tour.js` | Demo article and guided tour, opened once on install and from the popup and help page. `demo.js` stands in for the background and `chrome.storage` (in memory, so the demo never changes the user's settings), then the real page scripts run on the made-up article from `demo-data.js`. `tour.js` points bubbles at each feature. `tests/demo.test.mjs` checks the demo sources still give the verdicts the tour describes. |
 | `util.js` | Shared helpers (HTML escaping etc.). |
 | `devreload.js` | Dev only. Opening `https://*.wikipedia.org/wiki/…#wikicheck-reload-<token>` reloads the unpacked extension. The token is in `background.js`. |
 | `lib/` | Vendored pdf.js, transformers.js and onnxruntime wasm, with their licenses. Don't edit. |
-| `tests/` | node:test suites: background (faked end to end), scoring, claimcheck, match, manifest (every file the manifest names exists). Linted too. |
+| `tests/` | node:test suites: background (faked end to end), scoring, claimcheck, match, demo, manifest (every file the manifest names exists). Linted too. |
 | `tools/eval/` | Measures the source check on the WiCE dataset (`wice-eval.mjs`, `fetch-wice.sh`, results in `RESULTS.md`). Not shipped. |
 | `tools/reliability/` | Rebuilds the Reliability model: `collect.mjs` samples articles, `fit.mjs` fits it and writes `report.md` and `reliability-model.js`. Run by `.github/workflows/reliability.yml`. Not shipped. |
 | `tools/install-wikicheck.ps1` | Installs any version into the user's unpacked folder on Windows (see below). Not shipped. |

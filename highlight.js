@@ -122,7 +122,7 @@ globalThis.WikiCheckHL = (() => {
         if (seg.kind === 'recent' && opts.recent === false) continue; // Quick check mode shows only suspected vandalism
         const r = locate(idx, seg);
         if (!r) continue;
-        const m = { kind: seg.kind, text: seg.text, old: seg.old, user: e.user, timestamp: e.timestamp, revertRisk: e.revertRisk, url: e.url, host: location.hostname };
+        const m = { kind: seg.kind, text: seg.text, old: seg.old, user: e.user, timestamp: e.timestamp, revertRisk: e.revertRisk, url: e.url, host: globalThis.WikiCheckDemo?.HOST || location.hostname };
         for (const pc of pieces(idx, r[0], r[1])) items.push({ ...pc, kind: seg.kind, title: seg.text, meta: m });
       }
     }
