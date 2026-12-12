@@ -17,6 +17,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `background.js` | Service worker (ES module). Fetches page info, revisions and Lift Wing data, calls `computeScores`, caches results. Message types: analyze, prefetch, history, talk, rsp, readCitation, rerank, grantSources, clearSaved, openMap, devReload (dev only). |
 | `wikiapi.js` | `mwFetch`: one MediaWiki API call (JSON, 12 s timeout), shared by the background and the map. |
 | `scoring.js` | Pure scoring functions, no network: `computeScores` (Accuracy and Reliability 0 to 100), `exposureStats`, vandalism heuristics (`scanAddedText`, `segmentLooksBad`). The weights were fitted on graded articles, so change them with care. |
+| `reliability-model.js` | Generated weights of the Reliability model (by `tools/reliability/fit.mjs`). Don't edit by hand. |
 | `content.js` | Badge next to the title and the details panel (in a shadow root, styled by `panel-style.js`, plus `content.css`). Wires up everything else. |
 | `domsignals.js` | Counts words, refs, inline tags, banners and cited paragraphs for the Accuracy score. |
 | `highlight.js` | Marks suspicious and recent edits and editor-tagged claims in the article (CSS Highlight API). |
@@ -37,6 +38,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `lib/` | Vendored pdf.js, transformers.js and onnxruntime wasm, with their licenses. Don't edit. |
 | `tests/` | node:test suites: background (faked end to end), scoring, claimcheck, match, manifest (every file the manifest names exists). Linted too. |
 | `tools/eval/` | Measures the source check on the WiCE dataset (`wice-eval.mjs`, `fetch-wice.sh`, results in `RESULTS.md`). Not shipped. |
+| `tools/reliability/` | Rebuilds the Reliability model: `collect.mjs` samples articles, `fit.mjs` fits it and writes `report.md` and `reliability-model.js`. Run by `.github/workflows/reliability.yml`. Not shipped. |
 | `tools/install-wikicheck.ps1` | Installs any version into the user's unpacked folder on Windows (see below). Not shipped. |
 
 ## Releasing

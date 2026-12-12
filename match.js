@@ -416,12 +416,14 @@ globalThis.WikiCheckMatch = (() => {
     const nums = (list) => list.map((t) => `<b>${esc(t.raw)}</b>`).join(', ');
     if (m.total < 2.5) return { cls: 'unk', label: 'Too little to match', note: 'This sentence has too few distinctive words to check by text matching.' };
     const abstractOnly = kind === 'abstract';
-    const never = m.missingFigures || [];
-    const off = (m.figuresOffPassage || []).filter((t) => !never.some((x) => x.raw === t.raw));
+    const dates = m.missingDates || [];
+    // A year that belongs to a missing date ("March 2026") is reported once, as part of the date.
+    const inDate = (t) => dates.some((d) => d.year === t.raw);
+    const never = (m.missingFigures || []).filter((t) => !inDate(t));
+    const off = (m.figuresOffPassage || []).filter((t) => !never.some((x) => x.raw === t.raw) && !inDate(t));
     const figs = [...never, ...off];
     const figNote = (never.length ? ` The source never mentions ${nums(never)}, so check that figure.` : '') +
       (off.length ? ` The matching passage doesn't mention ${nums(off)} (the source does elsewhere), so check that figure.` : '');
-    const dates = m.missingDates || [];
     const dateNote = !dates.length ? '' : ` The source never gives the date ${nums(dates)}` +
       (m.relativeDay ? ` (it says "${esc(m.relativeDay)}" instead), so check the date against when the source was published.` : ', so check that date.');
     const t = m.ai ? TA : T;

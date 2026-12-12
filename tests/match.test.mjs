@@ -108,3 +108,13 @@ test('only real dates are read: not "may", not dates in brackets', () => {
   assert.deepEqual(M.claimDates('Smith (born April 5, 1950) is a writer.'), []);
   assert.deepEqual(M.claimDates('In March 2026, Biden spoke at the memorial.').map((d) => d.raw), ['March 2026']);
 });
+
+test('a missing month-year date is reported once, as the date, not also as a missing year', () => {
+  const m = { total: 6, score: 0.8, ai: true, prose: 500, missingFigures: [{ raw: '2026' }], figuresOffPassage: [],
+    missingDates: [{ raw: 'March 2026', year: '2026', month: 3 }], relativeDay: 'Friday' };
+  const v = M.verdict(m, 'html');
+  assert.equal(v.label, 'Matches, except the date');
+  assert.doesNotMatch(v.note, /never mentions/);
+  assert.match(v.note, /March 2026/);
+  assert.match(v.note, /Friday/);
+});
