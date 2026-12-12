@@ -147,6 +147,59 @@ globalThis.WikiCheckMatch = (() => {
     return out;
   }
 
+  // ---------- dates ----------
+  // Day dates ("April 13", "13 April 2023", "2023-04-13", "4/13/2023") and month-year phrases ("in March 2026").
+  // A day number alone counts like an ordinary word in matching, so dates get their own check: the source has to
+  // state that day somewhere, in any common format.
+  const MON_RX = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+  const monthOf = (s) => MONTHS[fold(s).replace('.', '')] || MONTHS[fold(s).slice(0, 3)];
+  const okDay = (m, d) => m && d >= 1 && d <= 31;
+  function dayDates(text) {
+    const out = new Map(); // key "m-d" -> raw text
+    // Month names count only capitalized, so "may" and "march" as ordinary words are not dates.
+    const add = (mon, d, raw) => { const m = monthOf(mon); if (/^\p{Lu}/u.test(mon) && okDay(m, d) && !out.has(m + '-' + d)) out.set(m + '-' + d, raw.trim()); };
+    for (const x of text.matchAll(new RegExp(`\\b${MON_RX}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?:[:.]\\d|%|million|billion))`, 'gi'))) add(x[1], +x[2], x[0]);
+    for (const x of text.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+of)?\\s+${MON_RX}(?![\\p{L}])`, 'giu'))) add(x[2], +x[1], x[0]);
+    return out;
+  }
+  // Every day a source states, also in numeric forms, which only count there (a sentence on Wikipedia spells dates out).
+  function sourceDays(text) {
+    const keys = new Set(dayDates(text).keys());
+    for (const x of text.matchAll(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/g)) keys.add(+x[2] + '-' + +x[3]);
+    for (const x of text.matchAll(/\b(\d{1,2})[/.](\d{1,2})[/.](\d{2}|\d{4})\b/g)) { keys.add(+x[1] + '-' + +x[2]); keys.add(+x[2] + '-' + +x[1]); }
+    for (const x of text.matchAll(/\b(\d{4})(\d{2})(\d{2})\b/g)) if (+x[1] >= 1900 && +x[1] <= 2100) keys.add(+x[2] + '-' + +x[3]); // URLs and IDs like 20230425
+    return keys;
+  }
+  const MONTH_YEAR = new RegExp(`\\b(?:in|by|since|until|from|during|of)\\s+(?:early\\s+|late\\s+|mid-)?${MON_RX}\\s*,?\\s+(\\d{4})\\b`, 'gi');
+  // The dates a claim states: day dates, and month-year phrases that don't already carry a day.
+  function claimDates(claim) {
+    const plain = plainClaim(claim);
+    const days = [...dayDates(plain)].map(([key, raw]) => ({ key, raw, day: true }));
+    const months = [];
+    for (const x of plain.matchAll(MONTH_YEAR)) {
+      const m = monthOf(x[1]);
+      if (m && /^\p{Lu}/u.test(x[1]) && !days.some((d) => d.key.startsWith(m + '-'))) months.push({ key: m + '/' + x[2], raw: x[0].replace(/^\S+\s+/, ''), month: m, year: x[2] });
+    }
+    return [...days, ...months];
+  }
+  // Relative dates news stories use instead of the date itself.
+  const RELATIVE_DAY = /\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|yesterday|today|tonight|last week|this week|earlier this (?:week|month))\b/;
+  // The claim's dates that a source never states. Returns { missing, relative } (relative: how the source refers to days instead).
+  function datesNotIn(claim, P) {
+    const want = claimDates(claim);
+    if (!want.length) return { missing: [], relative: null };
+    const text = P.text || '';
+    P.days = P.days || sourceDays(text);
+    const missing = want.filter((d) => {
+      if (d.day) return !P.days.has(d.key);
+      if (!text.includes(d.year)) return true;
+      const names = Object.keys(MONTHS).filter((k) => MONTHS[k] === d.month).map((k) => k[0].toUpperCase() + k.slice(1));
+      return !new RegExp(`\\b(${names.join('|')})\\b`).test(text) && ![...P.days].some((k) => k.startsWith(d.month + '-'));
+    });
+    const rel = missing.length ? (text.match(RELATIVE_DAY) || [])[1] || null : null;
+    return { missing, relative: rel };
+  }
+
   const numValue = (t) => +String(t.keys[0]).replace(/^#~?|^ord|^%/, '');
   // ---------- claim terms ----------
   function claimTerms(claim) {
@@ -293,6 +346,7 @@ globalThis.WikiCheckMatch = (() => {
     // sentence may be backed by a passage that says 2080, with 2070 elsewhere in the source.
     const near = sents.slice(Math.max(0, best.i - 1), best.i + best.len + 1).map((s) => s.text).join(' ');
     const figuresOffPassage = figuresNotIn(terms, plain, near).filter((t) => inDoc(t));
+    const dates = datesNotIn(claim, P);
     return {
       terms,
       total,
@@ -306,6 +360,8 @@ globalThis.WikiCheckMatch = (() => {
       missingNums,
       missingFigures,
       figuresOffPassage,
+      missingDates: dates.missing,
+      relativeDay: dates.relative,
       candidates,
       prose: P.prose,
       numsInPassage: terms.filter((t) => t.kind === 'num' && best.hits.has(t.key)),
@@ -365,15 +421,19 @@ globalThis.WikiCheckMatch = (() => {
     const figs = [...never, ...off];
     const figNote = (never.length ? ` The source never mentions ${nums(never)}, so check that figure.` : '') +
       (off.length ? ` The matching passage doesn't mention ${nums(off)} (the source does elsewhere), so check that figure.` : '');
+    const dates = m.missingDates || [];
+    const dateNote = !dates.length ? '' : ` The source never gives the date ${nums(dates)}` +
+      (m.relativeDay ? ` (it says "${esc(m.relativeDay)}" instead), so check the date against when the source was published.` : ', so check that date.');
     const t = m.ai ? TA : T;
     const figsIn = (m.numsInPassage || []).filter((x) => /\d/.test(x.raw)); // figures only, not words like "first"
+    if (m.score >= t.good && !figs.length && dates.length) return { cls: 'mid', label: 'Matches, except the date', note: 'A passage covers the rest of this sentence.' + dateNote };
     if (m.score >= t.good && !figs.length) return { cls: 'good', label: 'Supported', note: (m.ai ? 'The source says the same thing, in meaning if not in the same words' : 'A passage in the source covers this sentence\'s key terms') + (figsIn.length ? ', including ' + nums(figsIn) : '') + '.' };
     if (m.prose != null && m.prose < T.minProse && !abstractOnly && m.score < t.good) return { cls: 'unk', label: 'Little article text', note: 'Only a little article text could be read from this page (it may load its text with JavaScript or sit behind a cookie or sign-in wall), so WikiCheck can\'t judge it.' };
-    if (m.score >= t.good) return { cls: 'mid', label: 'Matches, except a figure', note: 'A passage covers this sentence\'s key terms.' + figNote };
+    if (m.score >= t.good) return { cls: 'mid', label: 'Matches, except a figure', note: 'A passage covers this sentence\'s key terms.' + figNote + dateNote };
     if (m.prose != null && m.prose < T.minProse && !abstractOnly) return { cls: 'unk', label: 'Little article text', note: 'Only a little article text could be read from this page (it may load its text with JavaScript or sit behind a cookie or sign-in wall), so a miss here means little.' };
-    if (m.score >= t.mid) return { cls: 'mid', label: 'Partly supported', note: 'The source covers some of this, or says something close. It may support only part of the sentence.' + figNote };
+    if (m.score >= t.mid) return { cls: 'mid', label: 'Partly supported', note: 'The source covers some of this, or says something close. It may support only part of the sentence.' + figNote + dateNote };
     if (abstractOnly) return { cls: 'unk', label: 'Not in the abstract', note: 'Only the abstract could be read, and it doesn\'t cover this sentence. The full paper may.' };
-    return { cls: 'bad', label: 'Not confirmed', note: (m.ai ? 'WikiCheck couldn\'t find this in the readable text of the source. That doesn\'t mean it\'s wrong: paraphrases are sometimes missed, so open the source and check.' : 'The sentence\'s key terms don\'t appear together anywhere in the source. Often the source just words it differently, so open it and check.') + figNote };
+    return { cls: 'bad', label: 'Not confirmed', note: (m.ai ? 'WikiCheck couldn\'t find this in the readable text of the source. That doesn\'t mean it\'s wrong: paraphrases are sometimes missed, so open the source and check.' : 'The sentence\'s key terms don\'t appear together anywhere in the source. Often the source just words it differently, so open it and check.') + figNote + dateNote };
   }
 
   // ---------- the claim behind a citation ----------
@@ -469,5 +529,5 @@ globalThis.WikiCheckMatch = (() => {
     return { direct: [...new Set(direct)], archived: [...new Set(archived)], ids: [...new Set(ids)], doi, pmc, access, isBook: /\bISBN\b/.test(el.textContent) };
   }
 
-  return { match, prepare, verdict, withAI, AI, claimTerms, tokens, porter, claimFor, refItem, sourcesOf, splitSentences, figuresOffText, T, TA };
+  return { match, prepare, verdict, withAI, AI, claimTerms, tokens, porter, claimFor, refItem, sourcesOf, splitSentences, figuresOffText, claimDates, datesNotIn, T, TA };
 })();
