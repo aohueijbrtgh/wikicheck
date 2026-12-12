@@ -63,7 +63,11 @@ globalThis.WikiCheckClaim = (() => {
     if (!r || !r.ok || !r.cos || !r.cos.length) return { m, score: m.score, ai: false, aiError: r?.error || 'unavailable' };
     const best = r.cos.indexOf(Math.max(...r.cos));
     const mm = M.withAI(m, r.cos[best]);
-    if (m.score < M.T.mid && best > 0) { mm.excerpt = m.candidates[best].text; mm.fragment = null; }
+    if (m.score < M.T.mid && best > 0) {
+      mm.excerpt = m.candidates[best].text;
+      mm.fragment = null;
+      mm.figuresOffPassage = M.figuresOffText(text, mm.excerpt, m.missingFigures); // judge figures against the passage shown
+    }
     return { m: mm, score: mm.score, ai: true };
   }
 
@@ -92,7 +96,9 @@ globalThis.WikiCheckClaim = (() => {
     const someParts = partRes.length && partRes.some((p) => p.ai && p.score >= M.TA.good);
     // A figure counts as missing only if no source mentions it.
     const missingFigures = (bestWhole.m.missingFigures || []).filter((t) => whole.every((w) => (w.m.missingFigures || []).some((x) => x.raw === t.raw)));
-    const m = { ...bestWhole.m, score, missingFigures, prose: Math.max(...whole.map((w) => w.m.prose ?? 0)), ai: whole.some((w) => w.ai) };
+    // A figure missing from the matched passage counts only if no source's passage mentions it.
+    const figuresOffPassage = (bestWhole.m.figuresOffPassage || []).filter((t) => whole.every((w) => [...(w.m.figuresOffPassage || []), ...(w.m.missingFigures || [])].some((x) => x.raw === t.raw)));
+    const m = { ...bestWhole.m, score, missingFigures, figuresOffPassage, prose: Math.max(...whole.map((w) => w.m.prose ?? 0)), ai: whole.some((w) => w.ai) };
     const kind = sources.every((s) => s.read.kind === 'abstract') ? 'abstract' : bestWhole.src.read.kind;
     let v = M.verdict(m, kind);
     if (someParts && v.cls === 'bad') v = { cls: 'mid', label: 'Partly supported', note: 'Some parts of the sentence are backed by the source' + (sources.length > 1 ? 's' : '') + ', others weren\'t found. Check the parts marked ✗ below.' };
