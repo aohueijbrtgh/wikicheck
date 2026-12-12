@@ -369,7 +369,7 @@ globalThis.WikiCheckVerify = (() => {
       onProgress && onProgress({ ...counts, finished: true, stopped: stop && !counts.needPermission });
       return counts;
     })();
-    running.stop = () => { stop = true; };
+    running.stop = () => { stop = true; running.stopping = true; };
     return running;
   }
   function stopAll() { if (running) running.stop(); }
@@ -397,5 +397,5 @@ globalThis.WikiCheckVerify = (() => {
   }
 
   init();
-  return { open, checkAll, stopAll, summary, restore, LIMIT, marks: () => Object.fromEntries(marks), set onMarks(f) { onMarks = f; }, isRunning: () => !!running, total: () => allSups().filter((s) => M.refItem(s)).length };
+  return { open, checkAll, stopAll, summary, restore, LIMIT, marks: () => Object.fromEntries(marks), set onMarks(f) { onMarks = f; }, isRunning: () => !!running, isStopping: () => !!(running && running.stopping), total: () => allSups().filter((s) => M.refItem(s)).length };
 })();
