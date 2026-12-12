@@ -16,6 +16,7 @@ function setMsg(text, busy = false) {
   msg.querySelector('.spin').style.display = busy ? '' : 'none';
 }
 const NS = 'http://www.w3.org/2000/svg';
+const NOT_ARTICLE = 'not an article';
 const { esc, decode } = globalThis.WikiCheckUtil;
 
 let current = { tabId: null, host: null, title: null };
@@ -60,6 +61,9 @@ async function buildGraph(host, title, tabId, max, showOut, showIn) {
   if (!outList) {
     const j = await mw(host, { action: 'query', titles: title, redirects: '1', prop: 'links', plnamespace: '0', pllimit: 'max' });
     const pg = j.query?.pages?.[0];
+    // The page didn't answer as an article, so check its namespace: talk and user pages in other languages
+    // ("Diskussion:", "Benutzer:") get past the English names in parseTab.
+    if (pg && pg.ns !== 0) throw new Error(NOT_ARTICLE);
     canonical = pg?.title || title;
     outList = (pg?.links || []).map((l) => l.title);
   }
@@ -435,7 +439,8 @@ async function load(force = true) {
     $('title').title = g.center;
   } catch (e) {
     if (seq !== loadSeq) return;
-    setMsg(`Could not load the map: ${e.message}`);
+    if (e.message === NOT_ARTICLE) { $('edges').textContent = ''; $('nodes').textContent = ''; $('chips').textContent = ''; graph = null; }
+    setMsg(e.message === NOT_ARTICLE ? 'Open a Wikipedia article to see its link map.' : `Could not load the map: ${e.message}`);
   }
 }
 

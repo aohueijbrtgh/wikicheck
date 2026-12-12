@@ -2,10 +2,12 @@
 
 WikiCheck is a Chrome extension for reading Wikipedia with a critical eye. On any article it shows:
 
-- how **accurate** the article is likely to be,
+- how well **sourced and maintained** the article looks,
 - how likely it is to be **vandalised**,
 - which recent edits look **suspicious**,
 - whether each **cited source actually says what the sentence claims**.
+
+Everything it shows is a quick, rough estimate that helps you decide where to look more closely. It isn't a verdict on whether the article is right.
 
 It's free. It needs no account, no API key and no paid service, and its AI model runs on your own computer.
 
@@ -30,8 +32,8 @@ Open any Wikipedia article. A small badge with the article's scores appears next
 
 ### Scores
 
-- **Accuracy (0–100)** comes from the article's quality grade and Wikimedia's article-quality model, how well it's cited (citations per 1,000 words, paragraphs with no citation, [citation needed] tags), how many of its sources Wikipedia rates unreliable, and cleanup or dispute tags. It agrees closely with Wikipedia's own quality grades (tested on 136 graded articles).
-- **Reliability (0–100)**: higher means the article is less likely to show vandalised content in the next 30 days. It's based on how often past edits were reverted, how busy and how anonymous recent editing is, page protection and the number of watchers. The model was trained on about 17,000 past snapshots of 3,500 articles and tested on 1,200 later snapshots of other articles (AUC 0.93); see `tools/reliability/report.md`. Edit protection raises the score; busy, prominent pages and anonymous editing lower it.
+- **Accuracy (0–100)** comes from the article's quality grade and Wikimedia's article-quality model, how well it's cited (citations per 1,000 words, paragraphs with no citation, [citation needed] tags), how many of its sources Wikipedia rates unreliable, and cleanup or dispute tags. It's a rough guide to sourcing and upkeep, not a check of whether the facts are true.
+- **Reliability (0–100)**: higher means the article is less likely to show vandalised content in the next 30 days. It's based on how often past edits were reverted, how busy and how anonymous recent editing is, page protection and the number of watchers. The model was trained on about 17,000 past snapshots of 3,500 articles (details in `tools/reliability/report.md`). It's a rough estimate from past patterns, not a forecast. Edit protection raises the score; busy, prominent pages and anonymous editing lower it.
 - **Suspicious edits** are highlighted in red and recent edits in yellow. Hover a highlight to see who changed it and when. If the newest edits look like vandalism, the panel links to the last good version.
 - **Source quality**: sentences that rely on sites Wikipedia rates as unreliable are marked, and the badge counts them.
 

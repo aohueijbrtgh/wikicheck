@@ -286,9 +286,9 @@
     const pct = (n) => Math.round((100 * n) / judged);
     if (!judged) { el.className = 'sumchip'; el.textContent = '? sources unreadable'; el.title = `None of the ${c.unk || 0} checked citations could be read.`; return; }
     el.className = `sumchip ${tone(pct(c.good))}`;
-    el.textContent = `✓ ${pct(c.good)}% supported`;
+    el.textContent = `✓ ${pct(c.good)}% supported${c.stopped ? ' (stopped early)' : ''}`;
     el.title = `Of ${judged} citations whose source could be read: ${pct(c.good)}% supported, ${pct(c.mid || 0)}% partly, ${pct(c.bad || 0)}% not confirmed.` +
-      (c.unk ? ` ${c.unk} more couldn't be read and aren't counted.` : '') + (c.savedAt ? ` Saved check from ${ago(c.savedAt)}.` : '');
+      (c.unk ? ` ${c.unk} more couldn't be read and aren't counted.` : '') + (c.stopped ? ` Stopped after ${c.done} of ${c.total} citations, so this covers only part of the article.` : '') + (c.savedAt ? ` Saved check from ${ago(c.savedAt)}.` : '');
   }
 
   function rows(list) {
@@ -357,7 +357,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
 <button class="key flag" data-kind="flag" title="Claims editors tagged [citation needed], [dubious] and similar. Click to jump to the next one." ${hlCounts.flag ? '' : 'disabled'}><span class="sw"></span>Tagged by editors <b>${hlCounts.flag}</b></button>
           <button class="key src" data-kind="src" title="Sentences backed by sites Wikipedia rates unreliable. Click to jump to the next one." ${hlCounts.src ? '' : 'disabled'}><span class="sw"></span>Unreliable sources <b>${srcResult ? srcResult.bad : 0}</b></button>
         </div>
-        ${settings.highlights && !hlCounts.sus && !hlCounts.recent && !hlCounts.flag ? `<div class="note">Nothing to highlight here. ${oldid ? 'You are viewing an old revision, so recent edits are not highlighted.' : r.windowEdits ? `${r.windowEdits} recent edit${r.windowEdits > 1 ? 's' : ''} only changed references, links or formatting, which can't be shown in the text.` : r.windowSkipped > 0 ? `No edits by people to show from the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}: the ${r.windowSkipped} edit${r.windowSkipped > 1 ? 's' : ''} in that time ${r.windowSkipped > 1 ? 'were bot edits, reverts or reverted edits' : 'was a bot edit, a revert or a reverted edit'}, which aren't highlighted.` : `No edits in the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}. You can widen the window in the toolbar popup.`}</div>` : ''}
+        ${settings.highlights && !hlCounts.sus && !hlCounts.recent && !hlCounts.flag ? `<div class="note">Nothing to highlight here. ${oldid ? 'You are viewing an old revision, so recent edits are not highlighted.' : r.windowEdits ? `${r.windowEdits} recent edit${r.windowEdits > 1 ? 's' : ''} only changed references, links or formatting, which can't be shown in the text.` : r.windowSkipped > 0 ? `No edits by people to show from the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}: the ${r.windowSkipped} edit${r.windowSkipped > 1 ? 's' : ''} in that time ${r.windowSkipped > 1 ? 'were bot edits, reverts or reverted edits' : 'was a bot edit, a revert or a reverted edit'}, which aren't highlighted.` : settings.recentDays > 0 ? `No edits in the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}. You can widen the window in the toolbar popup.` : 'Highlighting of recent edits is off. Turn it on in the toolbar popup.'}</div>` : ''}
         ${r.windowCapped ? `<div class="muted small">This article had ${r.windowEdits} edits in the window; the newest 60 are highlighted.</div>` : ''}
         ${r.windowShort ? `<div class="muted small">This article is so busy that its last 200 edits don't reach back the full ${settings.recentDays} days, so older edits in the window aren't shown.</div>` : ''}
         <div class="muted small">Click a color to jump to the next one. Hover a highlight to see what changed and who did it; Alt+click opens the diff.</div>
@@ -420,6 +420,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
     const parts = `✓ ${c.good || 0} supported · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not confirmed · ? ${c.unk || 0} can't be read`;
     const why = Object.entries(c.why || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ');
     const tail = c.finished && why ? `. Can't read (not counted as wrong): ${why}.` : '';
+    if (c.finished && c.stopped) return `Stopped after ${c.done} of ${c.total}: ${parts}${tail}`;
     return c.finished ? `Done: ${parts}${tail}` : `Checking ${c.done} of ${c.total}… ${parts}`;
   }
 
@@ -465,7 +466,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       <details class="research"><summary>Source age <span class="q">${research.medianYear ? `median ${research.medianYear}` : 'no dates found'}</span></summary>
         ${research.datedRefs ? `<p class="small">${research.datedRefs} sources have a publication year. Half are from <b>${research.medianYear}</b> or earlier; the newest is from ${research.newestYear}.</p>` : ''}
         ${secRows ? `<table class="ages"><tr><th>Section</th><th>Median</th><th>Newest</th><th>Sources</th></tr>${secRows}</table>` : ''}
-        <label class="toggle"><input type="checkbox" class="age-toggle" ${settings.ageChips ? 'checked' : ''}> Warn at section headings when sources are old (half from ${thisYear - 20} or earlier, or nothing newer than ${thisYear - 15})</label>
+        <label class="toggle"><input type="checkbox" class="age-toggle" ${settings.ageChips ? 'checked' : ''}> Warn at section headings when sources are old (3 or more dated sources, and either half from ${thisYear - 20} or earlier with none newer than ${thisYear - 8}, or none newer than ${thisYear - 15})</label>
         <p class="muted small">Old sources are fine for history, but for science, medicine or current events check for newer research.</p>
       </details>`;
   }
@@ -559,7 +560,9 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
     saveTimer = setTimeout(async () => {
       const marks = WikiCheckVerify.marks();
       if (!Object.keys(marks).length) return;
-      const counts = lastCheck && lastCheck.finished && !lastCheck.needPermission ? (({ savedAt, ...c }) => c)(lastCheck) : (await chrome.storage.local.get(checksKey))[checksKey]?.counts || null;
+      // A stopped run keeps its marks but no summary: it covers only part of the article.
+      const counts = lastCheck && lastCheck.stopped ? null
+        : lastCheck && lastCheck.finished && !lastCheck.needPermission ? (({ savedAt, ...c }) => c)(lastCheck) : (await chrome.storage.local.get(checksKey))[checksKey]?.counts || null;
       await chrome.storage.local.set({ [checksKey]: { ver: VERSION, fmt: CHECK_FORMAT, t: Date.now(), counts, marks } });
       if (now) pruneChecks();
     }, now ? 0 : 1500);

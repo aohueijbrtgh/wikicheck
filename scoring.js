@@ -3,7 +3,7 @@ import { RELIABILITY_MODEL } from './reliability-model.js';
 
 export const EXPLAIN = {
   accuracy:
-    'Accuracy (0 to 100, higher is better) estimates how trustworthy the article\'s content is right now. It blends: ' +
+    'Accuracy (0 to 100, higher is better) is a rough estimate of how well sourced and maintained the article is right now. It blends: ' +
     'quality (30%), mostly from Wikipedia\'s own grade (Featured, Good, B, C), with a quarter from the Wikimedia article quality model as a check on old grades (half when it rates the article far below its grade) ' +
     '(15% for Start and Stub articles or ungraded ones, because a short article is not a wrong one and the model mostly repeats Sourcing); ' +
     'sourcing (35%), from citation density, the share of body paragraphs with at least one citation, and how many claims are tagged [citation needed]; ' +
@@ -20,8 +20,7 @@ export const EXPLAIN = {
     'The model weighs how often the article was hit before, how much of the time it showed reverted content, how busy it is, the share of anonymous editors, ' +
     'whether it is edit-protected and how many people watch it. Busy, prominent pages and anonymous editing raise the risk; edit protection lowers it, ' +
     'because it keeps new and anonymous accounts out. These are patterns in the data, not proven causes. ' +
-    'Tested on 1,200 later snapshots of other articles, it ranked articles correctly 93% of the time (AUC 0.93), and its risk estimates matched how often ' +
-    'vandalism actually happened to within about one percentage point. An unreviewed newest edit with a high revert risk lowers the score further.',
+    'An unreviewed newest edit with a high revert risk lowers the score further. Treat the score as a rough estimate from past patterns, not a forecast.',
   status:
     'The status line looks only at the newest edits that no experienced editor has touched since. Each is checked by the revert risk ' +
     'model and scanned for typical graffiti: profanity, shouting, keyboard mashing and big blanking. "Suspicious" means at least one ' +
@@ -434,7 +433,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
       ...(vandalPenalty ? [{ label: 'Live suspicious edits', value: `-${vandalPenalty} penalty`, score: null }] : [])
     ],
     reliabilityBreakdown: [
-      { label: 'Risk in the next 30 days', value: `${riskPct < 1 ? riskPct.toFixed(1) : Math.round(riskPct)}% chance it shows vandalism for hours (model tested on articles it never saw: AUC ${RELIABILITY_MODEL.testAuc ? RELIABILITY_MODEL.testAuc.toFixed(2) : 'n/a'})`, score: Math.round(100 - riskPct) },
+      { label: 'Risk in the next 30 days', value: `${riskPct < 1 ? riskPct.toFixed(1) : Math.round(riskPct)}% chance it shows vandalism for hours (a rough estimate)`, score: Math.round(100 - riskPct) },
       { label: 'How often it gets hit', value: `${exp.revertedPer30.toFixed(1)} reverted edits per month (registered editors count half)`, score: null },
       { label: 'Time showing reverted content', value: `${(exp.share * 100).toFixed(exp.share < 0.01 ? 2 : 1)}% of the last ${exp.days} days (typical fix: ${fmtDuration(exp.medianMinutes)})`, score: null },
       { label: 'Edits per month', value: `${Math.round(editsPer30)}`, score: null },
