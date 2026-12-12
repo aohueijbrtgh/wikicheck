@@ -55,9 +55,11 @@ globalThis.WikiCheckClaim = (() => {
     return { c: cur, sups: all.map((x) => x.s).filter((s) => group.has(s)) };
   }
 
+  // How many of the best word-matched passages the on-device model re-reads (the eval in tools/eval can change it).
+  const TOPK = { n: 6 };
   // Scores one piece of text against one source: word match, then the sentence model on the best passages.
   async function unit(text, src, ai) {
-    const m = M.match(text, src.prep, { topK: 6 });
+    const m = M.match(text, src.prep, { topK: TOPK.n });
     if (!ai || !m.candidates || !m.candidates.length) return { m, score: m.score, ai: false };
     const r = await ai(text, m.candidates.map((x) => x.text.slice(0, 1200)));
     if (!r || !r.ok || !r.cos || !r.cos.length) return { m, score: m.score, ai: false, aiError: r?.error || 'unavailable' };
@@ -115,5 +117,5 @@ globalThis.WikiCheckClaim = (() => {
     return null;
   }
 
-  return { splitClaim, cluster, judge, unjudgeable };
+  return { splitClaim, cluster, judge, unjudgeable, TOPK };
 })();
