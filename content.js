@@ -590,7 +590,8 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
     if (!domCache) {
       loadTalk();
       domCache = domSignals(); // measure before highlights change the DOM
-      const rsp = await getRSP();
+      // WP:RSP is English Wikipedia's list, so other languages are not checked against it.
+      const rsp = location.hostname.startsWith('en.') ? await getRSP() : null;
       if (rsp) {
         srcResult = WikiCheckSources.check(contentRoot(), rsp);
         const { checked, good, bad, deprecated } = srcResult;
