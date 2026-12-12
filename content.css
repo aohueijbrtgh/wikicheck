@@ -3,35 +3,23 @@ mark.wc-hl { color: inherit; border-radius: 2px; padding: 0 1px; cursor: pointer
 mark.wc-recent { background: rgba(255, 213, 0, .38); box-shadow: inset 0 -2px 0 rgba(214, 163, 0, .8); }
 mark.wc-sus { background: rgba(255, 70, 70, .30); box-shadow: inset 0 -2px 0 #d33; }
 mark.wc-flag { background: rgba(255, 140, 0, .30); border-radius: 2px; }
-html.skin-theme-clientpref-night mark.wc-recent { background: rgba(255, 213, 0, .22); }
-html.skin-theme-clientpref-night mark.wc-sus { background: rgba(255, 90, 90, .30); }
-@media (prefers-color-scheme: dark) {
-  html.skin-theme-clientpref-os mark.wc-recent { background: rgba(255, 213, 0, .22); }
-  html.skin-theme-clientpref-os mark.wc-sus { background: rgba(255, 90, 90, .30); }
-}
 /* unreliable sources: the [n] marker becomes a red chip, the sentence gets a red highlight */
 sup.wc-badsrc { cursor: pointer; }
 sup.wc-badsrc > a, sup.wc-badsrc > a:visited { background: #d33; color: #fff !important; border-radius: 3px; padding: 0 3px; font-weight: 700; text-decoration: none; }
 sup.wc-badsrc > a::before { content: "⚠"; margin-right: 1px; }
 ::highlight(wc-unrel) { background-color: rgba(221, 51, 51, .32); }
-html.skin-theme-clientpref-night ::highlight(wc-unrel) { background-color: rgba(255, 90, 80, .38); }
 .wc-badsrc-li { background: #f9c4bf; box-shadow: -8px 0 0 #f9c4bf, -12px 0 0 #d33; border-radius: 0 4px 4px 0; }
 .wc-badsrc-li .reference-text { background: rgba(221, 51, 51, .30); }
-html.skin-theme-clientpref-night .wc-badsrc-li { background: #5a201b; box-shadow: -8px 0 0 #5a201b, -12px 0 0 #ff8173; }
-html.skin-theme-clientpref-night .wc-badsrc-li .reference-text { background: rgba(255, 90, 80, .3); text-decoration-color: #ff8173; }
 .wc-src-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #d33; color: #fff; cursor: pointer; }
-html.skin-theme-clientpref-night .wc-src-tag { background: #c0392b; color: #fff; }
 .wc-pulse { animation: wc-pulse 1.4s ease-out 1; }
 @keyframes wc-pulse { 0%, 40% { outline: 3px solid #36c; outline-offset: 2px; } 100% { outline: 3px solid transparent; outline-offset: 2px; } }
 
 /* claim being checked against its source */
-::highlight(wc-claim) { background-color: rgba(51, 102, 204, .22); }
+::highlight(wc-claim) { background-color: rgba(51, 102, 204, .28); }
 
 /* the rest of an edited sentence: a lighter tint of the edit color */
 ::highlight(wc-recent-sent) { background-color: rgba(255, 213, 0, .22); }
 ::highlight(wc-sus-sent) { background-color: rgba(255, 70, 70, .14); }
-html.skin-theme-clientpref-night ::highlight(wc-recent-sent) { background-color: rgba(255, 213, 0, .12); }
-html.skin-theme-clientpref-night ::highlight(wc-sus-sent) { background-color: rgba(255, 90, 80, .14); }
 
 /* what backs each sentence: a soft background tint in the color of its source type (Research mode).
    Kept lighter than the red vandalism and yellow recent-edit highlights so those still stand out. */
@@ -41,17 +29,43 @@ html.skin-theme-clientpref-night ::highlight(wc-sus-sent) { background-color: rg
 ::highlight(wc-type-web) { background-color: rgba(114, 119, 125, .12); }
 ::highlight(wc-type-other) { background-color: rgba(162, 169, 177, .10); }
 ::highlight(wc-type-none) { background-color: rgba(255, 140, 0, .16); }
+.wc-age-chip { display: inline-block; margin-left: 10px; padding: 1px 8px; border-radius: 999px; font: 600 12px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fef6e7; color: #a66200; vertical-align: middle; cursor: help; }
+
+/* source check results next to each [n] */
+.wc-vb { display: inline; min-width: 1.1em; margin: 0 1px 0 0; padding: 0 3px; border-radius: 3px; font: 700 10px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  text-align: center; vertical-align: super; cursor: pointer; color: #fff; }
+.wc-vb-good { background: #14866d; } .wc-vb-mid { background: #c27c0e; } .wc-vb-bad { background: #72777d; } .wc-vb-unk { background: #a2a9b1; }
+
+/* Dark mode: Wikipedia's "Dark" setting, or "Automatic" when the computer is in dark mode. Keep the two lists the same. */
+html.skin-theme-clientpref-night mark.wc-recent { background: rgba(255, 213, 0, .22); }
+html.skin-theme-clientpref-night mark.wc-sus { background: rgba(255, 90, 90, .30); }
+html.skin-theme-clientpref-night ::highlight(wc-unrel) { background-color: rgba(255, 90, 80, .38); }
+html.skin-theme-clientpref-night .wc-badsrc-li { background: #5a201b; box-shadow: -8px 0 0 #5a201b, -12px 0 0 #ff8173; }
+html.skin-theme-clientpref-night .wc-badsrc-li .reference-text { background: rgba(255, 90, 80, .3); text-decoration-color: #ff8173; }
+html.skin-theme-clientpref-night .wc-src-tag { background: #c0392b; color: #fff; }
+html.skin-theme-clientpref-night ::highlight(wc-recent-sent) { background-color: rgba(255, 213, 0, .12); }
+html.skin-theme-clientpref-night ::highlight(wc-sus-sent) { background-color: rgba(255, 90, 80, .14); }
 html.skin-theme-clientpref-night ::highlight(wc-type-journal) { background-color: rgba(62, 196, 160, .18); }
 html.skin-theme-clientpref-night ::highlight(wc-type-book) { background-color: rgba(136, 163, 232, .18); }
 html.skin-theme-clientpref-night ::highlight(wc-type-news) { background-color: rgba(180, 140, 240, .18); }
 html.skin-theme-clientpref-night ::highlight(wc-type-web) { background-color: rgba(200, 204, 209, .10); }
 html.skin-theme-clientpref-night ::highlight(wc-type-other) { background-color: rgba(200, 204, 209, .07); }
 html.skin-theme-clientpref-night ::highlight(wc-type-none) { background-color: rgba(255, 160, 60, .16); }
-.wc-age-chip { display: inline-block; margin-left: 10px; padding: 1px 8px; border-radius: 999px; font: 600 12px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fef6e7; color: #a66200; vertical-align: middle; cursor: help; }
 html.skin-theme-clientpref-night .wc-age-chip { background: #3f3018; color: #e8a33a; }
-
-/* source check results next to each [n] */
-.wc-vb { display: inline; min-width: 1.1em; margin: 0 1px 0 0; padding: 0 3px; border-radius: 3px; font: 700 10px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  text-align: center; vertical-align: super; cursor: pointer; color: #fff; }
-.wc-vb-good { background: #14866d; } .wc-vb-mid { background: #c27c0e; } .wc-vb-bad { background: #72777d; } .wc-vb-unk { background: #a2a9b1; }
-::highlight(wc-claim) { background-color: rgba(51, 102, 204, .28); }
+@media (prefers-color-scheme: dark) {
+  html.skin-theme-clientpref-os mark.wc-recent { background: rgba(255, 213, 0, .22); }
+  html.skin-theme-clientpref-os mark.wc-sus { background: rgba(255, 90, 90, .30); }
+  html.skin-theme-clientpref-os ::highlight(wc-unrel) { background-color: rgba(255, 90, 80, .38); }
+  html.skin-theme-clientpref-os .wc-badsrc-li { background: #5a201b; box-shadow: -8px 0 0 #5a201b, -12px 0 0 #ff8173; }
+  html.skin-theme-clientpref-os .wc-badsrc-li .reference-text { background: rgba(255, 90, 80, .3); text-decoration-color: #ff8173; }
+  html.skin-theme-clientpref-os .wc-src-tag { background: #c0392b; color: #fff; }
+  html.skin-theme-clientpref-os ::highlight(wc-recent-sent) { background-color: rgba(255, 213, 0, .12); }
+  html.skin-theme-clientpref-os ::highlight(wc-sus-sent) { background-color: rgba(255, 90, 80, .14); }
+  html.skin-theme-clientpref-os ::highlight(wc-type-journal) { background-color: rgba(62, 196, 160, .18); }
+  html.skin-theme-clientpref-os ::highlight(wc-type-book) { background-color: rgba(136, 163, 232, .18); }
+  html.skin-theme-clientpref-os ::highlight(wc-type-news) { background-color: rgba(180, 140, 240, .18); }
+  html.skin-theme-clientpref-os ::highlight(wc-type-web) { background-color: rgba(200, 204, 209, .10); }
+  html.skin-theme-clientpref-os ::highlight(wc-type-other) { background-color: rgba(200, 204, 209, .07); }
+  html.skin-theme-clientpref-os ::highlight(wc-type-none) { background-color: rgba(255, 160, 60, .16); }
+  html.skin-theme-clientpref-os .wc-age-chip { background: #3f3018; color: #e8a33a; }
+}

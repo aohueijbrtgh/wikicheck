@@ -8,8 +8,11 @@ mkdir -p dist
 rm -f dist/wikicheck-extension.zip
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
-zip -qr "$STAGE/all.zip" . -x '.git/*' -x 'dist/*' -x 'dev/*' -x '*.pem' -x '*.crx' -x 'build.sh' -x 'README.md' -x '.gitignore' \
-  -x '.github/*' -x 'tests/*' -x 'node_modules/*' -x 'package.json' -x 'package-lock.json' -x 'eslint.config.mjs' -x 'icons/src/*' -x 'tools/*' -x 'CLAUDE.md'
+# Only what the extension needs: the top-level scripts, pages and styles, the manifest, the licence and
+# privacy notice, the PNG icons and the vendored libraries. Anything else (tests, tools, keys, notes) stays out.
+# tools/install-wikicheck.ps1 copies the same set; keep the two lists in step.
+zip -q "$STAGE/all.zip" ./*.js ./*.html ./*.css manifest.json LICENSE PRIVACY.md icons/*.png
+zip -qr "$STAGE/all.zip" lib
 if [ "$1" = "--release" ]; then
   mkdir "$STAGE/x"
   (cd "$STAGE/x" && unzip -q ../all.zip)

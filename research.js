@@ -13,6 +13,7 @@ globalThis.WikiCheckResearch = (() => {
     none: { label: 'No citation', short: 'Uncited', rank: 0 }
   };
   const THIS_YEAR = new Date().getFullYear();
+  const { decode } = globalThis.WikiCheckUtil;
 
   // ---------- reference classification ----------
   // Shortened footnotes ("Smith 2010, p. 5") link to the full citation in a bibliography.
@@ -21,7 +22,7 @@ globalThis.WikiCheckResearch = (() => {
     if (c) return c;
     const a = li.querySelector('a[href^="#CITEREF"]');
     if (a) {
-      const t = document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+      const t = document.getElementById(decode(a.getAttribute('href').slice(1)));
       if (t) return t.matches('cite') ? t : (t.querySelector('cite') || t);
     }
     return null;
@@ -58,7 +59,7 @@ globalThis.WikiCheckResearch = (() => {
   function refItem(sup) {
     const a = sup.querySelector('a[href^="#"]');
     if (!a) return null;
-    try { return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))); } catch { return null; }
+    return document.getElementById(decode(a.getAttribute('href').slice(1)));
   }
 
   // ---------- sections ----------
@@ -190,13 +191,14 @@ globalThis.WikiCheckResearch = (() => {
     if (!root) return out;
     const BANNER = '.ambox, .box-Disputed, .box-POV';
     const seen = new Set();
+    let secs = null; // worked out once, only if a banner needs it
     for (const b of root.querySelectorAll(BANNER)) {
       if (b.closest(REF_AREA) || seen.has(b)) continue;
       seen.add(b);
       const txt = (b.querySelector('.mbox-text-span, .mbox-text') || b).textContent.replace(/\s+/g, ' ').trim();
       if (!DISPUTE_RX.test(txt)) continue;
       const first = txt.split(/(?<=\.)\s/)[0].slice(0, 160);
-      const secs = sections(root);
+      secs ||= sections(root);
       const sec = sectionOf(b, secs);
       const sig = first + '|' + (sec ? sec.name : '');
       if (seen.has(sig)) continue; // the same banner placed twice, or nested banner markup
@@ -213,10 +215,10 @@ globalThis.WikiCheckResearch = (() => {
   }
 
   // ---------- page marks ----------
-  const PRIORITY = { 'wc-type-none': 0, 'wc-type-web': 0, 'wc-type-other': 0, 'wc-type-news': 0, 'wc-type-book': 0, 'wc-type-journal': 0 };
+  const TYPE_HIGHLIGHTS = Object.keys(TYPES).map((t) => `wc-type-${t}`);
   function applyTypes(data, on) {
     if (!(globalThis.CSS && CSS.highlights && globalThis.Highlight)) return;
-    for (const k of Object.keys(PRIORITY)) CSS.highlights.delete(k);
+    for (const k of TYPE_HIGHLIGHTS) CSS.highlights.delete(k);
     if (!on || !data) return;
     const groups = {};
     for (const p of data.passages) {

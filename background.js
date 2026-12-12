@@ -382,12 +382,16 @@ async function fetchCore(p) {
     .catch(() => null);
 
   // 2. Info about the editors in this window.
-  const names = [...new Set(revs.filter((r) => !r.anon && !r.temp && r.user && !isTempName(r.user)).map((r) => r.user))].slice(0, 50);
+  // The newest 50 edits come first; editors further back in the highlight window are looked up too
+  // (at most 150 names), so the bot check below sees their groups.
+  const named = (r) => !r.anon && !r.temp && r.user && !isTempName(r.user);
+  const inWindow = (r) => recentDays > 0 && Date.now() - Date.parse(r.timestamp) < recentDays * 86400e3;
+  const names = [...new Set([...revs.filter(named), ...(p.oldid ? [] : allRevs.slice(50).filter((r) => named(r) && inWindow(r)))].map((r) => r.user))].slice(0, 150);
   const users = {};
-  if (names.length) {
-    const u = await mw(api, { action: 'query', list: 'users', ususers: names.join('|'), usprop: 'editcount|groups|registration' }).catch(() => null);
+  await Promise.all(Array.from({ length: Math.ceil(names.length / 50) }, (_, i) => names.slice(i * 50, i * 50 + 50)).map(async (group) => {
+    const u = await mw(api, { action: 'query', list: 'users', ususers: group.join('|'), usprop: 'editcount|groups|registration' }).catch(() => null);
     for (const x of u?.query?.users || []) users[x.name] = x;
-  }
+  }));
   const tU = Date.now() - t0;
   for (const r of revs) {
     r._anon = !!(r.anon || r.temp || isTempName(r.user) || r.userhidden);
@@ -423,7 +427,7 @@ async function fetchCore(p) {
   const eligible = p.oldid ? [] : allRevs.filter((r) => {
     if (!r.parentid) return false;
     if ((r.tags || []).some((t) => t === 'mw-reverted' || REVERTS.includes(t))) return false;
-    if ((r._user?.groups || []).includes('bot') || /bot$/i.test(r.user || '')) return false;
+    if ((users[r.user]?.groups || []).includes('bot') || /bot$/i.test(r.user || '')) return false;
     return tail.includes(r) || (recentDays > 0 && now - Date.parse(r.timestamp) < recentDays * 86400e3);
   });
   // Back-to-back edits by the same person are fetched as one diff (fewer requests; same added text).
