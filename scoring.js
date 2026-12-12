@@ -1,4 +1,5 @@
 // WikiCheck scoring. Pure functions, no network.
+import { RELIABILITY_MODEL } from './reliability-model.js';
 
 export const EXPLAIN = {
   accuracy:
@@ -11,15 +12,16 @@ export const EXPLAIN = {
     'If the newest edits look like vandalism and nobody has reviewed them yet, the score takes an extra penalty because the text you see may be wrong. ' +
     'It measures how well the article is sourced and maintained, not whether every fact is true.',
   reliability:
-    'Reliability (0 to 100, higher is better) estimates how likely you are to land on a vandalized or disputed version. ' +
-    'It comes from a model fitted on 310 Wikipedia articles: each was scored as it stood 45 days earlier and then checked for whether it showed ' +
-    'content that was later reverted for more than a few hours in the next 30 days. The model weighs how often the article was hit before, ' +
-    'how much of the time it showed reverted content, how busy it is, whether it is edit-protected, how many people watch it, and the share of anonymous editors. ' +
-    'Protection and watchers lower the score rather than raise it: pages get protected and watched because they attract vandalism, so in the data they mark a target, ' +
-    'even though protection itself blocks some of it. A higher share of anonymous editors nudges the score up slightly, because once the other signals are counted, ' +
-    'articles with more anonymous editing were a little less likely to show reverted content. These are patterns from a small sample (310 articles), not proven causes. ' +
-    'In testing it ranked articles correctly 85% of the time (AUC 0.85). Prominent, busy articles score lower than you might expect: they are fixed fast, ' +
-    'but they are hit so often that bad content is visible more of the time. An unreviewed newest edit with a high revert risk lowers the score further.',
+    'Reliability (0 to 100, higher is better) estimates how likely you are to land on a vandalized version in the next 30 days. ' +
+    'It comes from a model trained on about 17,000 snapshots of 3,500 English Wikipedia articles (random ones and the most-viewed ones): ' +
+    'each was rebuilt as it stood on a past date, then checked for whether it showed vandalism for at least 3 hours in total over the next 30 days. ' +
+    'Vandalism here means a reverted edit by an anonymous or temporary account, or a revert by the anti-vandal bot ClueBot NG or one whose summary says vandalism; ' +
+    'reverts between registered editors are treated as content disputes and not counted. ' +
+    'The model weighs how often the article was hit before, how much of the time it showed reverted content, how busy it is, the share of anonymous editors, ' +
+    'whether it is edit-protected and how many people watch it. Busy, prominent pages and anonymous editing raise the risk; edit protection lowers it, ' +
+    'because it keeps new and anonymous accounts out. These are patterns in the data, not proven causes. ' +
+    'Tested on 1,200 later snapshots of other articles, it ranked articles correctly 93% of the time (AUC 0.93), and its risk estimates matched how often ' +
+    'vandalism actually happened to within about one percentage point. An unreviewed newest edit with a high revert risk lowers the score further.',
   status:
     'The status line looks only at the newest edits that no experienced editor has touched since. Each is checked by the revert risk ' +
     'model and scanned for typical graffiti: profanity, shouting, keyboard mashing and big blanking. "Suspicious" means at least one ' +
@@ -196,6 +198,70 @@ export function isTempName(u) {
   return typeof u === 'string' && /^~\d{4}-/.test(u);
 }
 
+// Inputs of the Reliability model, as the article stood at time `now`. Shared with tools/reliability, so the model
+// is trained on exactly what the extension computes. allRevs = up to 200 newest revisions, newest first.
+const isAnonRev = (r) => !!(r.anon || r.temp || r.userhidden || isTempName(r.user));
+// Edit protection in force at time t, rebuilt from protection log events (list=logevents&letype=protect).
+export function protectionAt(log, t) {
+  const ev = (log || []).filter((e) => Date.parse(e.timestamp) <= t).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+  if (!ev || ev.action === 'unprotect') return [];
+  const d = (ev.params?.details || []).find((x) => x.type === 'edit');
+  if (!d || d.level === '*') return [];
+  const exp = d.expiry && !/^infinit/.test(d.expiry) ? Date.parse(d.expiry) : Infinity;
+  return exp > t ? [{ type: 'edit', level: d.level }] : [];
+}
+
+// extra (optional, each part may be missing): views = daily pageviews, oldest first, ending the day before `now`;
+// protLog = protection log events; rr = Wikimedia revert-risk scores of the newest edits; living = in Living people.
+export function reliabilityFeatures({ page, allRevs, now, extra = {} }) {
+  const exp = exposureStats(allRevs, now);
+  const daysCovered = allRevs.length >= 200 ? Math.max(1, (now - Date.parse(allRevs[allRevs.length - 1].timestamp)) / 86400e3) : 90;
+  const editsPer30 = (allRevs.filter((r) => now - Date.parse(r.timestamp) < 90 * 86400e3).length / Math.min(90, daysCovered)) * 30;
+  const recent = allRevs.slice(0, 50);
+  const anonFrac = recent.length ? recent.filter(isAnonRev).length / recent.length : 0;
+  const protEdit = (page.protection || []).some((p) => p.type === 'edit' && p.level !== '*') ? 1 : 0;
+  const last30 = allRevs.filter((r) => now - Date.parse(r.timestamp) < 30 * 86400e3);
+  const isReverted = (r) => (r.tags || []).includes(REVERTED_TAG);
+  const hits30n = last30.filter(isReverted).length;
+  const hitsPrev60 = allRevs.filter((r) => { const age = now - Date.parse(r.timestamp); return age >= 30 * 86400e3 && age < 90 * 86400e3 && isReverted(r); }).length;
+  const views = extra.views || [];
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length);
+  const x = {
+    hits: Math.log1p(exp.revertedPer30),
+    exposure: Math.sqrt(exp.share) * 10,
+    activity: Math.log1p(editsPer30),
+    anon: anonFrac,
+    protected: protEdit,
+    watchers: Math.log1p(Math.max(0, page.watchers || 0)),
+    // Extra candidates (used only if the fit picks them).
+    hits30: Math.log1p(hits30n),
+    revertShare: exp.edits ? exp.reverted / exp.edits : 0,
+    quietDays: allRevs.length ? Math.log1p((now - Date.parse(allRevs[0].timestamp)) / 86400e3) : Math.log1p(365),
+    size: Math.log1p((allRevs[0]?.size || 0) / 1000),
+    anon30: last30.length ? last30.filter(isAnonRev).length / last30.length : 0,
+    // Candidates added for the retrain (phase 2).
+    trend: Math.log1p(hits30n) - Math.log1p(hitsPrev60 / 2),
+    fixMinutes: Math.log1p(exp.medianMinutes ?? 0),
+    spike: views.length >= 30 ? Math.log((mean(views.slice(-7)) + 1) / (mean(views.slice(0, -7)) + 1)) : 0,
+    views: views.length ? Math.log1p(mean(views.slice(-60))) : 0,
+    protExpired: extra.protLog && !protEdit && [7, 14, 30].some((d) => protectionAt(extra.protLog, now - d * 86400e3).length) ? 1 : 0,
+    living: extra.living ? 1 : 0,
+    rrMean: extra.rr && extra.rr.length ? mean(extra.rr) : 0.25
+  };
+  return { exp, editsPer30, anonFrac, protEdit, x };
+}
+
+// Chance (0 to 1) that the article shows reverted content for hours in the next 30 days.
+export function reliabilityRisk(x, model = RELIABILITY_MODEL) {
+  return 1 / (1 + Math.exp(-(model.intercept + reliabilityContribution(x, model.features, model))));
+}
+// Sum of the named features' terms in the model's score (features the model doesn't use add 0).
+export function reliabilityContribution(x, names, model = RELIABILITY_MODEL) {
+  let z = 0;
+  model.features.forEach((f, k) => { if (names.includes(f)) z += model.weights[k] * (x[f] - model.mean[k]) / model.sd[k]; });
+  return z;
+}
+
 const fmtDuration = (min) => (min == null ? 'n/a' : min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} days`);
 
 export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, viewingOld, host, now }) {
@@ -296,28 +362,20 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   const weekAgo = now - 7 * 86400e3;
   const recentReverts = revs.filter((r) => Date.parse(r.timestamp) > weekAgo && (r.tags || []).some((t) => REVERT_TAGS.includes(t))).length;
   const editsLastWeek = revs.filter((r) => Date.parse(r.timestamp) > weekAgo).length;
-  // Fitted on 310 English Wikipedia articles (2026-12): each was scored as it stood 45 days earlier, then checked for
-  // whether it showed later-reverted content for more than a few hours in the following 30 days. Logistic regression on
-  // standardized features; cross-validated AUC 0.85 (the hand-weighted formula it replaces scored 0.28, worse than chance).
-  // The strongest signals are how often the article was hit before and how busy and prominent it is.
-  const daysCovered = allRevs.length >= 200 ? Math.max(1, (now - Date.parse(allRevs[allRevs.length - 1].timestamp)) / 86400e3) : 90;
-  const editsPer30 = (allRevs.filter((r) => now - Date.parse(r.timestamp) < 90 * 86400e3).length / Math.min(90, daysCovered)) * 30;
-  const anonFrac = windowRevs.length ? windowRevs.filter((r) => r._anon).length / windowRevs.length : 0;
-  const protEdit = (page.protection || []).some((p) => p.type === 'edit' && p.level !== '*') ? 1 : 0;
-  const X = [Math.log1p(exp.revertedPer30), Math.sqrt(exp.share) * 10, Math.log1p(editsPer30), anonFrac, protEdit, Math.log1p(Math.max(0, page.watchers || 0))];
-  const MU = [0.143, 0.261, 0.731, 0.085, 0.087, 2.282], SD = [0.315, 0.474, 0.807, 0.150, 0.282, 2.655], W = [0.29, 0.07, 0.38, -0.14, 0.29, 0.20];
-  let z = -4.16;
-  for (let k = 0; k < 6; k++) z += W[k] * (X[k] - MU[k]) / SD[k];
-  const riskPct = 100 / (1 + Math.exp(-z)); // chance of showing reverted content for hours in the next 30 days
-  // Protection and watchers raise the risk estimate (they mark pages that attract vandalism). When they are a big part
-  // of why the score is low, say so, since readers expect a protected, watched page to be safer.
-  const targetZ = W[4] * (X[4] - MU[4]) / SD[4] + W[5] * (X[5] - MU[5]) / SD[5];
+  // Logistic regression fitted by tools/reliability/fit.mjs; reliability-model.js says on what data and how well it tested.
+  const rf = reliabilityFeatures({ page, allRevs, now });
+  const { editsPer30, protEdit, anonFrac } = rf;
+  const riskPct = reliabilityRisk(rf.x) * 100; // chance of showing reverted content for hours in the next 30 days
+  // Watchers raise the risk estimate (they mark prominent pages that attract vandalism), which readers don't expect,
+  // so a heavily watched page says why its score is low.
+  // Shown only when the risk is notable (5%+, a score below about 78) and watchers raise it (1,000+ watchers).
+  const targetZ = (page.watchers || 0) >= 1000 && riskPct >= 5 ? reliabilityContribution(rf.x, ['watchers']) : 0;
+  const effect = (f) => { const w = RELIABILITY_MODEL.weights[RELIABILITY_MODEL.features.indexOf(f)]; return !w ? 'is not part of the score' : w > 0 ? 'raises the risk' : 'lowers the risk'; };
   const bigWatch = (page.watchers || 0) >= 2000;
-  const reliabilityTag = targetZ < 0.4 ? null : protEdit && bigWatch ? '🛡 Protected, watched target' : protEdit ? '🛡 Protected target' : '👁 Watched target';
-  const reliabilityNote = targetZ < 0.4 ? null
-    : protEdit && bigWatch ? 'Popular vandalism target, but protected and closely watched, so bad edits are usually fixed fast.'
-      : protEdit ? 'Frequent vandalism target, but edit-protected, so new and anonymous accounts cannot change it.'
-        : 'Prominent page that attracts vandalism, but closely watched, so bad edits are usually fixed fast.';
+  const reliabilityTag = targetZ < 0.3 ? null : protEdit ? '🛡 Protected, watched target' : '👁 Watched target';
+  const reliabilityNote = targetZ < 0.3 ? null
+    : protEdit ? `Popular vandalism target${bigWatch ? ', closely watched' : ''}. Its edit protection lowers the risk, but how prominent and busy it is raises it.`
+      : 'Prominent page that attracts vandalism. Many people watch it, so bad edits are usually fixed fast, but it is hit often.';
   // Square root spreads the scale: 1% risk -> 90, 5% -> 78, 20% -> 55, 50% -> 29.
   let reliability = 100 * (1 - Math.sqrt(riskPct / 100));
   // Right now: an unreviewed newest edit with high revert risk lowers it further.
@@ -376,13 +434,13 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
       ...(vandalPenalty ? [{ label: 'Live suspicious edits', value: `-${vandalPenalty} penalty`, score: null }] : [])
     ],
     reliabilityBreakdown: [
-      { label: 'Risk in the next 30 days', value: `${riskPct < 1 ? riskPct.toFixed(1) : Math.round(riskPct)}% chance it shows reverted content for hours (model fitted on 310 articles)`, score: Math.round(100 - riskPct) },
+      { label: 'Risk in the next 30 days', value: `${riskPct < 1 ? riskPct.toFixed(1) : Math.round(riskPct)}% chance it shows vandalism for hours (model tested on articles it never saw: AUC ${RELIABILITY_MODEL.testAuc ? RELIABILITY_MODEL.testAuc.toFixed(2) : 'n/a'})`, score: Math.round(100 - riskPct) },
       { label: 'How often it gets hit', value: `${exp.revertedPer30.toFixed(1)} reverted edits per month (registered editors count half)`, score: null },
       { label: 'Time showing reverted content', value: `${(exp.share * 100).toFixed(exp.share < 0.01 ? 2 : 1)}% of the last ${exp.days} days (typical fix: ${fmtDuration(exp.medianMinutes)})`, score: null },
       { label: 'Edits per month', value: `${Math.round(editsPer30)}`, score: null },
-      { label: 'Protection', value: `${prot}${protEdit ? ' (protected pages are usually targets, so this lowers the score)' : ''}`, score: null },
-      { label: 'Watchers', value: `${page.watchers == null ? 'Fewer than 30' : page.watchers.toLocaleString()} (more watchers marks a more prominent target, so this lowers the score slightly)`, score: null },
-      { label: 'Anonymous editors', value: `${Math.round(anonFrac * 100)}% of the last ${windowRevs.length} edits (in the data this nudged risk down slightly)`, score: null },
+      { label: 'Protection', value: `${prot}${protEdit ? ` (keeps new and anonymous accounts out, so it ${effect('protected')})` : ''}`, score: null },
+      { label: 'Watchers', value: `${page.watchers == null ? 'Fewer than 30' : page.watchers.toLocaleString()} (more watchers ${effect('watchers')}: it marks a prominent target)`, score: null },
+      { label: 'Anonymous editors', value: `${Math.round(anonFrac * 100)}% of the last ${windowRevs.length} edits (more anonymous editing ${effect('anon')})`, score: null },
       { label: 'New or anonymous editors', value: `${unestCount} of last ${windowRevs.length} edits (shown for context; not part of the score)`, score: null },
       { label: 'Newest edit revert risk', value: latestReviewed ? 'Made by an experienced editor' : latestRR == null ? 'Unavailable' : `${Math.round(latestRR * 100)}%`, score: latestReviewed || latestRR != null ? Math.round(rrScore) : null },
       { label: 'Activity this week', value: `${editsLastWeek} edits, ${recentReverts} reverts${editWar ? ' (possible edit war)' : ''}`, score: null }

@@ -250,7 +250,7 @@
     const rc = badge.querySelector('.relchip');
     rc.hidden = !r.reliabilityTag;
     rc.textContent = r.reliabilityTag || '';
-    rc.title = r.reliabilityNote ? `Why Reliability is low: ${r.reliabilityNote}` : '';
+    rc.title = r.reliabilityNote ? `Why Reliability is not higher: ${r.reliabilityNote}` : '';
     if (r.status.short) {
       alert.hidden = false;
       alert.className = `alert ${r.status.level}`;

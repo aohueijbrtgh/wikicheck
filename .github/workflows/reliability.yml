@@ -1,0 +1,45 @@
+# Rebuilds the Reliability model: downloads the training data from Wikipedia, refits, and commits
+# tools/reliability/data.csv, report.md and reliability-model.js back to the branch it ran on.
+# Start it from the Actions tab (Reliability model > Run workflow); it also runs when the scripts change.
+# Delete tools/reliability/titles.json first to draw a fresh sample of articles.
+name: Reliability model
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/reliability/collect.mjs'
+      - 'tools/reliability/fit.mjs'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reliability-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Saves its progress every 200 articles; if it runs out of time, the fit uses what was collected.
+      - name: Download training data from Wikipedia
+        run: node tools/reliability/collect.mjs
+        timeout-minutes: 200
+        continue-on-error: true
+      - name: Fit the model
+        run: |
+          cat tools/reliability/coverage.json >> "$GITHUB_STEP_SUMMARY"
+          node tools/reliability/fit.mjs >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the results
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/reliability reliability-model.js
+          git diff --cached --quiet || { git commit -m "Refit Reliability model (workflow run ${{ github.run_id }})" && git push; }
