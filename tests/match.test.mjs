@@ -60,3 +60,26 @@ test('the AI score combines word match and meaning', () => {
 test('thresholds stay at the chosen balanced setting', () => {
   assert.deepEqual(M.TA, { good: 0.64, mid: 0.56 });
 });
+
+test('a figure the matched passage contradicts is flagged, even if the source mentions it elsewhere', () => {
+  const filler = Array.from({ length: 8 }, (_, i) => `Visitors in season ${i + 1} admired the carved white plaster and the mirrored glass on every wall.`).join(' ');
+  const src = 'The temple project began in 1997 under the artist Chalermchai Kositpipat. ' + filler +
+    ' The artist expects the full temple complex to be completed in 2080, long after his death. ' + filler +
+    ' A separate city plan for the province looks ahead to 2070.';
+  const claim = 'The artist expects the full temple complex to be completed in 2070.';
+  const m = M.match(claim, M.prepare(src));
+  assert.ok(m.excerpt.includes('2080'));
+  assert.equal((m.missingFigures || []).length, 0); // 2070 is in the source...
+  assert.ok((m.figuresOffPassage || []).some((t) => t.raw === '2070')); // ...but not in the passage that matches
+  const v = M.verdict(m, 'html');
+  assert.notEqual(v.cls, 'good');
+  assert.match(v.note, /2070/);
+});
+
+test('a figure in the matched passage still gives Supported', () => {
+  const filler = Array.from({ length: 8 }, (_, i) => `Visitors in season ${i + 1} admired the carved white plaster and the mirrored glass on every wall.`).join(' ');
+  const src = filler + ' The artist expects the full temple complex to be completed in 2070, long after his death. ' + filler;
+  const m = M.match('The artist expects the full temple complex to be completed in 2070.', M.prepare(src));
+  assert.equal((m.figuresOffPassage || []).length, 0);
+  assert.equal(M.verdict(m, 'html').cls, 'good');
+});

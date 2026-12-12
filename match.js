@@ -286,9 +286,13 @@ globalThis.WikiCheckMatch = (() => {
     const passage = sents.slice(best.i, best.i + best.len);
     // Figures in the claim the source never mentions, skipping unit conversions in brackets and "As of 2021",
     // which Wikipedia adds itself.
-    const plain = claim.replace(/\([^()]*\)/g, ' ').replace(/\b[Aa]s of (?:\w+ )?\d{4}/g, ' ');
+    const plain = plainClaim(claim);
     const missingNums = terms.filter((t) => t.kind === 'num' && !inDoc(t));
     const missingFigures = missingNums.filter((t) => t.strong && plain.includes(t.raw));
+    // Figures the source mentions somewhere, but not in or right next to the matched passage: "2070" in the
+    // sentence may be backed by a passage that says 2080, with 2070 elsewhere in the source.
+    const near = sents.slice(Math.max(0, best.i - 1), best.i + best.len + 1).map((s) => s.text).join(' ');
+    const figuresOffPassage = figuresNotIn(terms, plain, near).filter((t) => inDoc(t));
     return {
       terms,
       total,
@@ -301,6 +305,7 @@ globalThis.WikiCheckMatch = (() => {
       missing: terms.filter((t) => !inDoc(t)),
       missingNums,
       missingFigures,
+      figuresOffPassage,
       candidates,
       prose: P.prose,
       numsInPassage: terms.filter((t) => t.kind === 'num' && best.hits.has(t.key)),
@@ -309,6 +314,19 @@ globalThis.WikiCheckMatch = (() => {
       docCoverage: docCov,
       words: P.words
     };
+  }
+
+  // The claim's specific figures (years, amounts) that a piece of text doesn't mention.
+  function figuresNotIn(terms, plain, text) {
+    const keys = new Set();
+    for (const t of tokens(text)) for (const k of t.keys) keys.add(k);
+    return terms.filter((t) => t.strong && plain.includes(t.raw) && !t.keys.some((k) => keys.has(k)));
+  }
+  function plainClaim(claim) { return claim.replace(/\([^()]*\)/g, ' ').replace(/\b[Aa]s of (?:\w+ )?\d{4}/g, ' '); }
+  // Same check for a passage chosen later (the one the on-device model rated closest in meaning).
+  function figuresOffText(claim, text, missingFigures = []) {
+    const { terms } = claimTerms(claim);
+    return figuresNotIn(terms, plainClaim(claim), text).filter((t) => !missingFigures.some((x) => x.raw === t.raw));
   }
 
   // Text fragment (#:~:text=) so the source opens scrolled to the passage, where the browser supports it.
@@ -341,8 +359,11 @@ globalThis.WikiCheckMatch = (() => {
     const nums = (list) => list.map((t) => `<b>${esc(t.raw)}</b>`).join(', ');
     if (m.total < 2.5) return { cls: 'unk', label: 'Too little to match', note: 'This sentence has too few distinctive words to check by text matching.' };
     const abstractOnly = kind === 'abstract';
-    const figs = m.missingFigures || [];
-    const figNote = figs.length ? ` The source never mentions ${nums(figs)}, so check that figure.` : '';
+    const never = m.missingFigures || [];
+    const off = (m.figuresOffPassage || []).filter((t) => !never.some((x) => x.raw === t.raw));
+    const figs = [...never, ...off];
+    const figNote = (never.length ? ` The source never mentions ${nums(never)}, so check that figure.` : '') +
+      (off.length ? ` The matching passage doesn't mention ${nums(off)} (the source does elsewhere), so check that figure.` : '');
     const t = m.ai ? TA : T;
     const figsIn = (m.numsInPassage || []).filter((x) => /\d/.test(x.raw)); // figures only, not words like "first"
     if (m.score >= t.good && !figs.length) return { cls: 'good', label: 'Supported', note: (m.ai ? 'The source says the same thing, in meaning if not in the same words' : 'A passage in the source covers this sentence\'s key terms') + (figsIn.length ? ', including ' + nums(figsIn) : '') + '.' };
@@ -447,5 +468,5 @@ globalThis.WikiCheckMatch = (() => {
     return { direct: [...new Set(direct)], archived: [...new Set(archived)], ids: [...new Set(ids)], doi, pmc, access, isBook: /\bISBN\b/.test(el.textContent) };
   }
 
-  return { match, prepare, verdict, withAI, AI, claimTerms, tokens, porter, claimFor, refItem, sourcesOf, splitSentences, T, TA };
+  return { match, prepare, verdict, withAI, AI, claimTerms, tokens, porter, claimFor, refItem, sourcesOf, splitSentences, figuresOffText, T, TA };
 })();
