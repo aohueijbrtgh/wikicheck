@@ -362,7 +362,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
         ${r.windowShort ? `<div class="muted small">This article is so busy that its last 200 edits don't reach back the full ${settings.recentDays} days, so older edits in the window aren't shown.</div>` : ''}
         <div class="muted small">Click a color to jump to the next one. Hover a highlight to see what changed and who did it; Alt+click opens the diff.</div>
         <div class="checkall">
-          <button class="btn ca-btn">${WikiCheckVerify.isRunning() ? 'Stop checking' : '✓ Check all citations'}</button>
+          <button class="btn ca-btn" ${WikiCheckVerify.isStopping() ? 'disabled' : ''}>${caLabel()}</button>
           <span class="muted small ca-status">${checkStatus()}</span>
         </div>
         <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> supported, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not confirmed (grey, not a claim that it's wrong), <b class="vb u">?</b> couldn't read.</div>
@@ -386,7 +386,14 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
     panel.querySelector('.refresh').onclick = () => run(true);
     panel.querySelector('.ca-btn').onclick = (e) => {
       e.stopPropagation();
-      if (WikiCheckVerify.isRunning()) { WikiCheckVerify.stopAll(); return; }
+      if (WikiCheckVerify.isRunning()) {
+        WikiCheckVerify.stopAll();
+        e.currentTarget.textContent = caLabel();
+        e.currentTarget.disabled = true;
+        const st = panel.querySelector('.ca-status');
+        if (st) st.textContent = checkStatus();
+        return;
+      }
       lastCheck = { done: 0, total: WikiCheckVerify.total() };
       WikiCheckVerify.checkAll((c) => {
         lastCheck = c;
@@ -395,7 +402,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
         const st = panel.querySelector('.ca-status');
         if (st) st.textContent = checkStatus();
         const b = panel.querySelector('.ca-btn');
-        if (b) b.textContent = c.finished ? '✓ Check all citations' : 'Stop checking';
+        if (b) { b.textContent = c.finished ? '✓ Check all citations' : caLabel(); b.disabled = !c.finished && WikiCheckVerify.isStopping(); }
         if (c.needPermission && c.finished) { chrome.runtime.sendMessage({ type: 'grantSources' }); }
       });
       renderPanel();
@@ -412,6 +419,8 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
   }
 
   // ---------- check all citations ----------
+  // After Stop, sources already being downloaded still finish (up to about 20 seconds), so the button says so.
+  function caLabel() { return !WikiCheckVerify.isRunning() ? '✓ Check all citations' : WikiCheckVerify.isStopping() ? 'Stopping…' : 'Stop checking'; }
   function checkStatus() {
     const c = lastCheck;
     if (!c) { const n = WikiCheckVerify.total(); return `${n} citations${n > WikiCheckVerify.LIMIT ? ` (the first ${WikiCheckVerify.LIMIT} are checked)` : ''}. Downloads each cited source once; can take a minute.`; }
@@ -421,6 +430,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
     const why = Object.entries(c.why || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ');
     const tail = c.finished && why ? `. Can't read (not counted as wrong): ${why}.` : '';
     if (c.finished && c.stopped) return `Stopped after ${c.done} of ${c.total}: ${parts}${tail}`;
+    if (!c.finished && WikiCheckVerify.isStopping()) return `Stopping: finishing the downloads already started (${c.done} of ${c.total} checked)… ${parts}`;
     return c.finished ? `Done: ${parts}${tail}` : `Checking ${c.done} of ${c.total}… ${parts}`;
   }
 
