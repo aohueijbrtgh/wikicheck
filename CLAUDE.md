@@ -24,7 +24,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `research.js` | Source types, source age by section, and dispute tags, all read from the page. |
 | `verify.js` | The citation checker UI ("✓ check" and "Check all"), marks, and saved checks. |
 | `match.js` | Word-level matcher: finds the passage in a source that best covers a sentence. No AI. |
-| `claimcheck.js` | Judges the whole sentence and its parts against all of its sources together. |
+| `claimcheck.js` | Judges the whole sentence and its parts against all of its sources together. `FORMAT` versions the verdicts: bump it when a change can alter a verdict, or saved checks from older versions will be shown as if current. |
 | `extract.js` | Gets readable source text from HTML or PDF, a DOI's open-access text, the archive link, or Wayback. Runs in the offscreen page. |
 | `offscreen.html/js` | Hidden page with a DOM parser and pdf.js. Hosts `extract.js` and `semantic.js`. |
 | `semantic.js` | On-device model (transformers.js plus ONNX wasm in `lib/`) used to rerank passages. |

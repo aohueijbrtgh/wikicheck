@@ -55,6 +55,9 @@ globalThis.WikiCheckClaim = (() => {
     return { c: cur, sups: all.map((x) => x.s).filter((s) => group.has(s)) };
   }
 
+  // Version of the checker's verdicts. Saved checks are kept across WikiCheck updates while this stays the same.
+  // Bump it whenever a change to match.js, claimcheck.js, extract.js or semantic.js can change a verdict or a mark.
+  const FORMAT = 1;
   // How many of the best word-matched passages the on-device model re-reads (the eval in tools/eval can change it).
   const TOPK = { n: 6 };
   // Scores one piece of text against one source: word match, then the sentence model on the best passages.
@@ -117,5 +120,5 @@ globalThis.WikiCheckClaim = (() => {
     return null;
   }
 
-  return { splitClaim, cluster, judge, unjudgeable, TOPK };
+  return { splitClaim, cluster, judge, unjudgeable, TOPK, FORMAT };
 })();
