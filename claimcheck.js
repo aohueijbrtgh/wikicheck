@@ -57,7 +57,7 @@ globalThis.WikiCheckClaim = (() => {
 
   // Version of the checker's verdicts. Saved checks are kept across WikiCheck updates while this stays the same.
   // Bump it whenever a change to match.js, claimcheck.js, extract.js or semantic.js can change a verdict or a mark.
-  const FORMAT = 1;
+  const FORMAT = 2; // 2: dates in a sentence are checked against the source (2.7.2)
   // How many of the best word-matched passages the on-device model re-reads (the eval in tools/eval can change it).
   const TOPK = { n: 6 };
   // Scores one piece of text against one source: word match, then the sentence model on the best passages.
@@ -103,7 +103,10 @@ globalThis.WikiCheckClaim = (() => {
     const missingFigures = (bestWhole.m.missingFigures || []).filter((t) => whole.every((w) => (w.m.missingFigures || []).some((x) => x.raw === t.raw)));
     // A figure missing from the matched passage counts only if no source's passage mentions it.
     const figuresOffPassage = (bestWhole.m.figuresOffPassage || []).filter((t) => whole.every((w) => [...(w.m.figuresOffPassage || []), ...(w.m.missingFigures || [])].some((x) => x.raw === t.raw)));
-    const m = { ...bestWhole.m, score, missingFigures, figuresOffPassage, prose: Math.max(...whole.map((w) => w.m.prose ?? 0)), ai: whole.some((w) => w.ai) };
+    // A date counts as missing only if no source states it.
+    const missingDates = (bestWhole.m.missingDates || []).filter((d) => whole.every((w) => (w.m.missingDates || []).some((x) => x.key === d.key)));
+    const relativeDay = missingDates.length ? whole.map((w) => w.m.relativeDay).find(Boolean) || null : null;
+    const m = { ...bestWhole.m, score, missingFigures, figuresOffPassage, missingDates, relativeDay, prose: Math.max(...whole.map((w) => w.m.prose ?? 0)), ai: whole.some((w) => w.ai) };
     const kind = sources.every((s) => s.read.kind === 'abstract') ? 'abstract' : bestWhole.src.read.kind;
     let v = M.verdict(m, kind);
     if (someParts && v.cls === 'bad') v = { cls: 'mid', label: 'Partly supported', note: 'Some parts of the sentence are backed by the source' + (sources.length > 1 ? 's' : '') + ', others weren\'t found. Check the parts marked ✗ below.' };

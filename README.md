@@ -44,7 +44,7 @@ Each citation then gets a mark:
 | Mark | Meaning |
 |---|---|
 | **✓ Supported** | A source says the same thing, in meaning if not in the same words. |
-| **~ Partly supported** | The sources back part of the sentence, or say something close. |
+| **~ Partly supported** | The sources back part of the sentence, or say something close. **Matches, except a figure** or **except the date** means a source backs the sentence but never gives that number or date (news stories often say "Monday" instead of the date), so check it. |
 | **✗ Not confirmed** (grey) | WikiCheck couldn't find it in the readable text of the source. This does **not** mean the sentence is wrong. Paraphrases are sometimes missed, so open the source and check. |
 | **? Can't read** | The source couldn't be judged, and WikiCheck says why. Common reasons are a book, a paywall, a source not in English, a dead link or a page that needs JavaScript. These are not counted as wrong. |
 

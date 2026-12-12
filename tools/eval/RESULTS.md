@@ -5,7 +5,7 @@ sentences with the text of the page they cite, labelled by people as supported (
 not supported (75). The not-supported ones are hard cases: same topic, mostly the same words, but the source doesn't
 back the sentence. Run with `node tools/eval/wice-eval.mjs` (see the header of that file).
 
-Verdicts: good = Supported, mid = Partly supported or Matches except a figure, bad = Not confirmed,
+Verdicts: good = Supported, mid = Partly supported or Matches except a figure or the date, bad = Not confirmed,
 unk = too little to judge, skip = source not judgeable (not English etc.).
 
 ## Baseline: word match plus on-device model, top 6 passages (what ships)
