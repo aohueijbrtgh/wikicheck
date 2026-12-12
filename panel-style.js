@@ -10,6 +10,9 @@ globalThis.WIKICHECK_CSS = `
 .badge { display: inline-flex; gap: 6px; align-items: center; padding: 3px 4px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--bg); color: var(--fg); cursor: pointer; font: inherit; font-size: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .badge.corner { box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+/* When the badge runs out of room it wraps between chips, never inside one ("Many reverts" stays on one line). */
+.badge { flex-wrap: wrap; row-gap: 4px; }
+.badge > * { white-space: nowrap; }
 .badge:hover { border-color: var(--muted); }
 .badge.loading { opacity: .7; }
 .badge.loading .chip b { animation: pulse 1s infinite; }
