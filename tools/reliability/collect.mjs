@@ -35,7 +35,7 @@ async function get(url, params) {
   const u = url + (params ? '?' + new URLSearchParams({ format: 'json', formatversion: '2', maxlag: '5', ...params }) : '');
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(u, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA } });
+      const r = await fetch(u, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA }, signal: AbortSignal.timeout(20000) });
       if (r.status === 429 || r.status >= 500) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       if (j.error?.code === 'maxlag') throw new Error('maxlag');
@@ -99,7 +99,7 @@ async function revertRisk(revid) {
   if (rrFails > 50) return null;
   try {
     const r = await fetch('https://api.wikimedia.org/service/lw/inference/v1/models/revertrisk-language-agnostic:predict', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify({ rev_id: revid, lang: 'en' })
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify({ rev_id: revid, lang: 'en' }), signal: AbortSignal.timeout(10000)
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const p = (await r.json())?.output?.probabilities?.true;
@@ -190,6 +190,15 @@ async function main() {
   const infos = await pageInfo(Object.keys(source));
   const rows = [];
   let failed = 0;
+  let done = 0;
+  // Saves what is collected so far every 200 articles, so a run that hits the time limit still leaves usable data.
+  const save = () => {
+    const sorted = rows.slice().sort((a, b) => a.title.localeCompare(b.title) || a.t0.localeCompare(b.t0));
+    const cols = ['title', 'source', 'split', 't0', ...FEATURES, 'hours', 'vandalHours'];
+    const num = (v) => (typeof v === 'number' ? +v.toFixed(4) : v);
+    fs.writeFileSync(path.join(DIR, 'data.csv'), [cols.join(','), ...sorted.map((r) => cols.map((c) => (c === 'title' ? JSON.stringify(r[c]) : num(r[c]))).join(','))].join('\n') + '\n');
+    fs.writeFileSync(path.join(DIR, 'coverage.json'), JSON.stringify({ rrOk, rrCalls, articlesDone: done, articles: Object.keys(infos).length }) + '\n');
+  };
   await pool(Object.entries(infos), 10, async ([orig, info]) => {
     try {
       const lj = await get(API, { action: 'query', list: 'logevents', letype: 'protect', letitle: info.title, lelimit: '100', leprop: 'timestamp|type|details' });
@@ -204,13 +213,10 @@ async function main() {
       failed++;
       console.warn(info.title, e.message);
     }
+    if (++done % 200 === 0) save();
   });
-  rows.sort((a, b) => a.title.localeCompare(b.title) || a.t0.localeCompare(b.t0));
-  const cols = ['title', 'source', 'split', 't0', ...FEATURES, 'hours', 'vandalHours'];
-  const num = (v) => (typeof v === 'number' ? +v.toFixed(4) : v);
-  fs.writeFileSync(path.join(DIR, 'data.csv'), [cols.join(','), ...rows.map((r) => cols.map((c) => (c === 'title' ? JSON.stringify(r[c]) : num(r[c]))).join(','))].join('\n') + '\n');
+  save();
   console.log(`Wrote ${rows.length} snapshots from ${Object.keys(infos).length} articles (${failed} failed); revert risk scored for ${rrOk} of ${rrCalls} edits`);
-  fs.writeFileSync(path.join(DIR, 'coverage.json'), JSON.stringify({ rrOk, rrCalls }) + '\n');
 }
 
 if (path.resolve(process.argv[1] || '') === path.resolve(new URL(import.meta.url).pathname)) await main();

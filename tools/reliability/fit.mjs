@@ -182,7 +182,7 @@ const report = `# Reliability model fit
 
 Outcome: the article showed ${LABEL_COL === 'hours' ? 'content that was later reverted' : 'vandalism (a reverted edit by an anonymous or temporary account, or one reverted by ClueBot NG or with a revert summary mentioning vandalism)'} for at least ${LABEL_HOURS} hours in total during the 30 days after T0. ${LABEL_COL === 'hours' ? '' : `Counting every reverted edit, including disputes between registered editors, ${(rows.filter((r) => r.yAll).length / rows.length * 100).toFixed(1)}% of snapshots would qualify, against ${(rows.filter((r) => r.y).length / rows.length * 100).toFixed(1)}% for vandalism only.`}
 
-- Data: ${rows.length} snapshots of ${nArt(rows)} articles (random articles plus the most-viewed ones).
+- Data: ${rows.length} snapshots of ${nArt(rows)} articles (random articles plus the most-viewed ones)${cov && cov.articlesDone < cov.articles ? `; partial run, ${cov.articlesDone} of ${cov.articles} articles collected before the time limit` : ''}.
 - Train: ${train.length} snapshots of ${nArt(train)} articles at T0 ${t0s.join(', ')}; ${pct(train.filter((r) => r.y).length / train.length)} had the outcome.
 - Test: ${test.length} snapshots of ${nArt(test)} other articles at T0 ${test[0]?.t0}; ${pct(res.new.rate)} had the outcome.
 

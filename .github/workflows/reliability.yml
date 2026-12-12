@@ -27,11 +27,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Saves its progress every 200 articles; if it runs out of time, the fit uses what was collected.
       - name: Download training data from Wikipedia
         run: node tools/reliability/collect.mjs
+        timeout-minutes: 200
+        continue-on-error: true
       - name: Fit the model
-        run: node tools/reliability/fit.mjs >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          cat tools/reliability/coverage.json >> "$GITHUB_STEP_SUMMARY"
+          node tools/reliability/fit.mjs >> "$GITHUB_STEP_SUMMARY"
       - name: Commit the results
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
