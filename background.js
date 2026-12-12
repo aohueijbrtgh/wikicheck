@@ -39,6 +39,8 @@ chrome.declarativeNetRequest?.updateSessionRules({ removeRuleIds: PRIVATE_RULES.
 
 // Saved settings from v1.1 kept the old 3-day default; move them to 7 days.
 chrome.runtime.onInstalled.addListener(({ reason }) => {
+  // First install: open the demo article with its guided tour.
+  if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('demo.html') });
   if (reason !== 'update') return;
   chrome.storage.sync.get({ recentDaysMigrated: false, recentDays: null }, (s) => {
     if (s.recentDaysMigrated) return;

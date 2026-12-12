@@ -14,6 +14,8 @@
   const m = canonical.match(/\/wiki\/([^?#]+)/);
   if (!m) return;
   const { esc, ago, isDark, decode } = globalThis.WikiCheckUtil;
+  // The site this article is on. WikiCheck's demo page (demo.html) is not on Wikipedia, so it names one.
+  const site = globalThis.WikiCheckDemo?.HOST || location.hostname;
   const title = decode(m[1]).replace(/_/g, ' ');
   const oldid = params.get('oldid');
 
@@ -60,7 +62,7 @@
   }
 
   function loadTalk() {
-    chrome.runtime.sendMessage({ type: 'talk', payload: { host: location.hostname, title } }, (res) => {
+    chrome.runtime.sendMessage({ type: 'talk', payload: { host: site, title } }, (res) => {
       talk = chrome.runtime.lastError || !res || !res.ok ? { error: true } : res.talk;
       renderBadge();
       refreshPanel();
@@ -76,7 +78,7 @@
     const byTitle = new Map();
     // Wikipedia writes article links either as "/wiki/X" or as full addresses on the same site.
     for (const a of root.querySelectorAll('a[href*="/wiki/"]')) {
-      if (a.closest(LINK_SKIP) || a.hostname !== location.hostname) continue;
+      if (a.closest(LINK_SKIP) || a.hostname !== site) continue;
       const m = a.pathname.match(/^\/wiki\/([^#?]+)/);
       if (!m) continue;
       const t = decode(m[1]).replace(/_/g, ' ');
@@ -486,7 +488,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
     if (historyState === 'loading' || historyState === 'done') return;
     historyState = 'loading';
     renderPanel();
-    chrome.runtime.sendMessage({ type: 'history', payload: { host: location.hostname, title } }, (res) => {
+    chrome.runtime.sendMessage({ type: 'history', payload: { host: site, title } }, (res) => {
       if (chrome.runtime.lastError || !res || !res.ok) historyState = 'error';
       else { history = res.history; historyState = 'done'; }
       if (!panel.hidden) renderPanel();
@@ -563,7 +565,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
   // changed (WikiCheckClaim.FORMAT); checks saved before formats existed count as format 1 if made by 2.6.3.
   const CHECK_FORMAT = globalThis.WikiCheckClaim.FORMAT;
   const sameFormat = (saved) => saved.fmt != null ? saved.fmt === CHECK_FORMAT : CHECK_FORMAT === 1 && saved.ver === '2.6.3';
-  const checksKey = `checks|${location.hostname}|${title}`;
+  const checksKey = `checks|${site}|${title}`;
   let saveTimer = null;
   function saveChecks(now) {
     clearTimeout(saveTimer);
@@ -604,14 +606,14 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       loadTalk();
       domCache = domSignals(); // measure before highlights change the DOM
       // WP:RSP is English Wikipedia's list, so other languages are not checked against it.
-      const rsp = location.hostname.startsWith('en.') ? await getRSP() : null;
+      const rsp = site.startsWith('en.') ? await getRSP() : null;
       if (rsp) {
         srcResult = WikiCheckSources.check(contentRoot(), rsp);
         const { checked, good, bad, deprecated } = srcResult;
         domCache.sources = { checked, good, bad, deprecated };
       }
     }
-    chrome.runtime.sendMessage({ type: 'analyze', payload: { host: location.hostname, title, oldid, revid, dom: domCache, force, recentDays: settings.recentDays } }, (res) => {
+    chrome.runtime.sendMessage({ type: 'analyze', payload: { host: site, title, oldid, revid, dom: domCache, force, recentDays: settings.recentDays } }, (res) => {
       if (chrome.runtime.lastError || !res) lastError = chrome.runtime.lastError?.message || 'No response';
       else if (!res.ok) lastError = res.error;
       else lastResult = res.result;
