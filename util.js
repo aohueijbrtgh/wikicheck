@@ -9,6 +9,8 @@ globalThis.WikiCheckUtil = (() => {
     const h = document.documentElement.classList;
     return h.contains('skin-theme-clientpref-night') || (h.contains('skin-theme-clientpref-os') && matchMedia('(prefers-color-scheme: dark)').matches);
   };
+  // decodeURIComponent that keeps the text as it is instead of throwing on a stray '%'.
+  const decode = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
   const ago = (ts) => {
     const s = (Date.now() - Date.parse(ts)) / 1000;
     if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
@@ -16,5 +18,5 @@ globalThis.WikiCheckUtil = (() => {
     const d = Math.round(s / 86400);
     return `${d} day${d === 1 ? '' : 's'} ago`;
   };
-  return { esc, clip, isDark, ago };
+  return { esc, clip, isDark, ago, decode };
 })();

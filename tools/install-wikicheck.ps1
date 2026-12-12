@@ -64,14 +64,13 @@ try {
   $src = if (-not $prebuilt -and $tops.Count -eq 1 -and $tops[0].PSIsContainer) { $tops[0].FullName } else { $x }
   if (-not (Test-Path (Join-Path $src 'manifest.json'))) { throw 'No manifest.json in the download.' }
 
-  # 3. Build: the same files build.sh ships, and for -Release the same dev-hook removal.
-  $skipDirs = @('.git', '.github', 'dist', 'dev', 'tests', 'node_modules', 'icons/src')
-  $skipFiles = @('build.sh', 'README.md', '.gitignore', 'package.json', 'package-lock.json', 'eslint.config.mjs')
+  # 3. Build: the same files build.sh ships (top-level scripts, pages and styles, the manifest, licence,
+  # privacy notice, PNG icons and lib/), and for -Release the same dev-hook removal. Keep in step with build.sh.
+  $topFiles = @('manifest.json', 'LICENSE', 'PRIVACY.md')
   $files = Get-ChildItem -Path $src -Recurse -File | ForEach-Object {
     $rel = $_.FullName.Substring($src.Length).TrimStart('\', '/') -replace '\\', '/'
-    $skip = ($skipFiles -contains $rel) -or ($rel -match '\.(pem|crx)$')
-    foreach ($d in $skipDirs) { if ($rel -eq $d -or $rel.StartsWith("$d/")) { $skip = $true } }
-    if (-not $skip) { [pscustomobject]@{ Rel = $rel; Path = $_.FullName } }
+    $ship = ($rel -match '^[^/]+\.(js|html|css)$') -or ($topFiles -contains $rel) -or ($rel -match '^icons/[^/]+\.png$') -or ($rel -match '^lib/')
+    if ($ship) { [pscustomobject]@{ Rel = $rel; Path = $_.FullName } }
   }
   $bgPath = Join-Path $src 'background.js'
   $bg = [IO.File]::ReadAllText($bgPath)

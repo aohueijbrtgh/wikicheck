@@ -59,16 +59,16 @@ globalThis.WikiCheckMatch = (() => {
   ).split(/\s+/));
   // Groups of words that usually mean the same thing in an encyclopedic claim; each maps to the first.
   const SYN_GROUPS = [
-    'birth born', 'death die dead deceas', 'kill slain murder', 'begin start commenc launch initi', 'end finish conclud cease',
+    'birth born', 'death die dead deceas mortal fatal', 'kill slain murder', 'begin start commenc launch initi', 'end finish conclud cease',
     'buy purchas acquir acquisit', 'larg big biggest largest greatest major', 'small littl smallest tini', 'increas rise rose risen grow grew grown growth gain',
     'decreas declin fall fell fallen drop reduc reduct', 'earliest first', 'found establish creat form', 'win won victori',
     'lose lost defeat', 'marri wed wife husband spous', 'child son daughter', 'releas publish issu',
     'film movi', 'compani firm corpor busi', 'percent per cent', 'studi research', 'peopl person individu resid inhabit',
     'produc product manufactur make made output', 'cost price', 'citi town', 'locat situat', 'appoint name', 'build construct built',
     'consid regard', 'show demonstr reveal', 'often frequent common', 'world global worldwid', 'popular wide',
-    'leav left depart', 'move relocat', 'use util employ', 'help aid assist', 'arriv reach', 'death mortal fatal',
+    'leav left depart', 'move relocat', 'use util employ', 'help aid assist', 'arriv reach',
     'receiv award', 'sale sold sell', 'record set', 'approxim estim', 'author writer', 'king monarch', 'war conflict',
-    'leader head chief', 'govern administr', 'region area', 'larger bigger', 'smaller'
+    'leader head chief', 'govern administr', 'region area', 'larger bigger'
   ];
   const SYN = new Map();
   for (const g of SYN_GROUPS) { const ws = g.split(' '); for (const w of ws) if (!SYN.has(w)) SYN.set(w, ws[0]); }
@@ -80,7 +80,7 @@ globalThis.WikiCheckMatch = (() => {
     fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, dozen: 12 };
   const ORDINALS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11,
     twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19, twentieth: 20, 'twenty-first': 21 };
-  const MULT = { thousand: 1e3, k: 1e3, million: 1e6, mn: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9, trillion: 1e12, tn: 1e12 };
+  const MULT = { thousand: 1e3, million: 1e6, mn: 1e6, billion: 1e9, bn: 1e9, trillion: 1e12, tn: 1e12 };
   const MONTHS = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
     aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
 
@@ -133,7 +133,7 @@ globalThis.WikiCheckMatch = (() => {
         const f = fold(part);
         if (!f) continue;
         if (MULT[f] && prevMultTarget && f.length > 2 && out[out.length - 1] === prevMultTarget) {
-          // "11 million" written with a space after a bare number already captured: rescale.
+          // A multiplier the number pattern didn't take ("11-million"): skip it rather than count it as a word.
           continue;
         }
         if (NUMWORDS[f] != null) { out.push({ keys: numKeys(NUMWORDS[f]), raw: part, num: true, word: true, idx: m.index }); continue; }

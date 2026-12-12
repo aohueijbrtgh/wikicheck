@@ -13,9 +13,9 @@
   const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
   const m = canonical.match(/\/wiki\/([^?#]+)/);
   if (!m) return;
-  const title = decodeURIComponent(m[1]).replace(/_/g, ' ');
+  const { esc, ago, isDark, decode } = globalThis.WikiCheckUtil;
+  const title = decode(m[1]).replace(/_/g, ' ');
   const oldid = params.get('oldid');
-  const { esc, ago, isDark } = globalThis.WikiCheckUtil;
 
   let lastResult = null;
   let lastError = null;
@@ -79,7 +79,7 @@
       if (a.closest(LINK_SKIP) || a.hostname !== location.hostname) continue;
       const m = a.pathname.match(/^\/wiki\/([^#?]+)/);
       if (!m) continue;
-      const t = decodeURIComponent(m[1]).replace(/_/g, ' ');
+      const t = decode(m[1]).replace(/_/g, ' ');
       if (/^[^:]+:/.test(t) && !/^[^:]+: /.test(t)) continue; // namespaces like File:, Help:, Category:
       if (t === title) continue;
       let e = byTitle.get(t);

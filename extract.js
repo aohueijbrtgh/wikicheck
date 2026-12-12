@@ -6,7 +6,8 @@ import * as pdfjs from './lib/pdf.min.mjs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.min.mjs');
 
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = 8 * 1024 * 1024; // web pages
+const MAX_PDF_BYTES = 40 * 1024 * 1024; // a PDF can't be read when cut short, so it gets more room
 const MIN_WORDS = 120;
 // Words in real sentences (8+ words ending in . ! or ?). Menus, cookie banners and link lists don't count.
 const MIN_PROSE = 150;
@@ -44,7 +45,9 @@ async function get(url, accept) {
   return res;
 }
 
-async function readBody(res) {
+// Returns the body, cut at max bytes; cut tells whether anything was left out.
+async function readBody(res, max = MAX_BYTES) {
+  if (!res.body) return { buf: new Uint8Array(0), cut: false };
   const reader = res.body.getReader();
   const chunks = [];
   let total = 0;
@@ -53,12 +56,12 @@ async function readBody(res) {
     if (done) break;
     chunks.push(value);
     total += value.length;
-    if (total > MAX_BYTES) { reader.cancel(); break; }
+    if (total > max) { reader.cancel().catch(() => {}); break; }
   }
-  const buf = new Uint8Array(Math.min(total, MAX_BYTES));
+  const buf = new Uint8Array(Math.min(total, max));
   let off = 0;
   for (const c of chunks) { const n = Math.min(c.length, buf.length - off); buf.set(c.subarray(0, n), off); off += n; if (off >= buf.length) break; }
-  return buf;
+  return { buf, cut: total > max };
 }
 
 function decode(buf, type) {
@@ -115,32 +118,38 @@ export function htmlText(html) {
 
 // ---------- PDF ----------
 export async function pdfText(buf) {
-  const pdf = await pdfjs.getDocument({ data: buf, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
-  const pages = Math.min(pdf.numPages, 60);
-  const parts = [];
-  for (let i = 1; i <= pages; i++) {
-    const page = await pdf.getPage(i);
-    const tc = await page.getTextContent();
-    let line = '';
-    for (const it of tc.items) {
-      line += it.str + (it.hasEOL ? '\n' : ' ');
+  const task = pdfjs.getDocument({ data: buf, isEvalSupported: false, disableFontFace: true, useSystemFonts: false });
+  try {
+    const pdf = await task.promise;
+    const pages = Math.min(pdf.numPages, 60);
+    const parts = [];
+    for (let i = 1; i <= pages; i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      let line = '';
+      for (const it of tc.items) {
+        line += it.str + (it.hasEOL ? '\n' : ' ');
+      }
+      parts.push(line.replace(/-\n(?=\p{Ll})/gu, '')); // re-join words hyphenated across lines
     }
-    parts.push(line.replace(/-\n(?=\p{Ll})/gu, '')); // re-join words hyphenated across lines
+    const meta = await pdf.getMetadata().catch(() => null);
+    return { text: parts.join('\n'), title: meta?.info?.Title || '', pages: pdf.numPages };
+  } finally {
+    task.destroy().catch(() => {}); // frees the PDF worker even when reading fails
   }
-  const meta = await pdf.getMetadata().catch(() => null);
-  pdf.destroy();
-  return { text: parts.join('\n'), title: meta?.info?.Title || '', pages: pdf.numPages };
 }
 
 // ---------- one URL ----------
 export async function readUrl(url) {
   const res = await get(url);
   const type = (res.headers.get('content-type') || '').toLowerCase();
-  if (!res.ok) return { ok: false, url, error: `the site answered ${res.status}` + (res.status === 403 || res.status === 429 ? ' (it blocks automated downloads)' : res.status === 404 || res.status === 410 ? ' (page gone)' : '') };
-  const buf = await readBody(res);
+  if (!res.ok) { res.body?.cancel().catch(() => {}); return { ok: false, url, error: `the site answered ${res.status}` + (res.status === 403 || res.status === 429 ? ' (it blocks automated downloads)' : res.status === 404 || res.status === 410 ? ' (page gone)' : '') }; }
+  const { buf, cut } = await readBody(res, type.includes('pdf') ? MAX_PDF_BYTES : MAX_BYTES);
   const isPdf = type.includes('pdf') || (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46);
   if (isPdf) {
-    const p = await pdfText(buf);
+    if (cut) return { ok: false, url: res.url, error: `PDF is too big to read here (over ${Math.round((type.includes('pdf') ? MAX_PDF_BYTES : MAX_BYTES) / 1048576)} MB)` };
+    let p;
+    try { p = await pdfText(buf); } catch { return { ok: false, url: res.url, error: 'the PDF could not be read (damaged or protected)' }; }
     const words = (p.text.match(/\S+/g) || []).length;
     if (words < 50) return { ok: false, url: res.url, error: 'PDF has no text layer (scanned image)' };
     return { ok: true, url: res.url, kind: 'pdf', text: p.text, title: p.title, words, note: `PDF, ${p.pages} page${p.pages === 1 ? '' : 's'}${p.pages > 60 ? ', first 60 read' : ''}` };

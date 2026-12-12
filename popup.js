@@ -22,7 +22,11 @@ flagged.onchange = () => chrome.storage.sync.set({ flagged: flagged.checked });
 const clearBtn = document.getElementById('clear');
 clearBtn.onclick = () => {
   clearBtn.disabled = true;
-  chrome.runtime.sendMessage({ type: 'clearSaved' }, (r) => { clearBtn.textContent = r && r.ok ? 'Forgotten' : 'Could not clear'; showUsage(); });
+  chrome.runtime.sendMessage({ type: 'clearSaved' }, (r) => {
+    clearBtn.textContent = r && r.ok ? 'Forgotten' : 'Could not clear';
+    showUsage();
+    setTimeout(() => { clearBtn.textContent = 'Forget saved checks'; clearBtn.disabled = false; }, 2000);
+  });
 };
 
 // Storage used on this computer: saved source text (IndexedDB) and check results (chrome.storage.local),
@@ -51,6 +55,7 @@ if (tab?.id && /^https:\/\/[^/]+\.wikipedia\.org\//.test(tab.url || '')) {
     if (res.error) { cur.textContent = `Could not score this page: ${res.error}`; return; }
     if (!res.result) { cur.textContent = 'Still checking this article…'; return; }
     const r = res.result;
+    if (r.disambig) { cur.textContent = 'Disambiguation page: not scored. Open one of the articles it lists.'; return; }
     cur.className = '';
     cur.innerHTML = `<div class="muted"></div>
       <div class="scores">

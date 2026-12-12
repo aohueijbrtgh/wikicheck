@@ -16,7 +16,7 @@ function setMsg(text, busy = false) {
   msg.querySelector('.spin').style.display = busy ? '' : 'none';
 }
 const NS = 'http://www.w3.org/2000/svg';
-const { esc } = globalThis.WikiCheckUtil;
+const { esc, decode } = globalThis.WikiCheckUtil;
 
 let current = { tabId: null, host: null, title: null };
 let graph = null; // { nodes, edges }
@@ -36,7 +36,7 @@ function parseTab(tab) {
     if (!/\.wikipedia\.org$/.test(u.hostname)) return null;
     let t = null;
     const m = u.pathname.match(/^\/wiki\/([^?#]+)/);
-    if (m) t = decodeURIComponent(m[1]).replace(/_/g, ' ');
+    if (m) t = decode(m[1]).replace(/_/g, ' ');
     else if (u.searchParams.get('title')) t = u.searchParams.get('title').replace(/_/g, ' ');
     if (!t || /^(Special|Talk|User|Wikipedia|File|Help|Category|Portal|Template|Draft):/i.test(t)) return null;
     return { host: u.hostname, title: t };
@@ -369,8 +369,14 @@ svg.addEventListener('wheel', (ev) => {
 
 function go(title) {
   if (current.tabId == null) return;
-  chrome.tabs.update(current.tabId, { url: `https://${current.host}/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}` });
+  const url = `https://${current.host}/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
+  // If the article's tab was closed meanwhile, open it in a new tab instead.
+  chrome.tabs.update(current.tabId, { url }).catch(() => chrome.tabs.create({ url }));
 }
+
+// Refit when the side panel is resized, unless you've panned or zoomed.
+let resizeTimer = 0;
+new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (graph && !viewMoved) fit(); }, 150); }).observe(svg);
 
 // ---------- loading and following the tab ----------
 async function load(force = true) {

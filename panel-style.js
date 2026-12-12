@@ -25,6 +25,7 @@ globalThis.WIKICHECK_CSS = `
 .relchip { padding: 1px 8px; border-radius: 999px; font-weight: 600; background: var(--midbg); color: var(--mid); white-space: nowrap; }
 .srcchip { padding: 1px 8px; border-radius: 999px; font-weight: 600; background: var(--badbg); color: var(--bad); }
 .alert.warn { background: var(--midbg); color: var(--mid); }
+.alert.ok { background: var(--soft); color: var(--muted); }
 .sumchip { padding: 1px 8px; border-radius: 999px; font-weight: 600; background: var(--soft); color: var(--muted); }
 .sumchip.good { background: var(--goodbg); color: var(--good); } .sumchip.mid { background: var(--midbg); color: var(--mid); } .sumchip.bad { background: var(--soft); color: var(--fg); }
 .panel { position: absolute; left: 0; top: calc(100% + 6px); width: 380px; max-height: 70vh; overflow: auto; z-index: 2147483000;
