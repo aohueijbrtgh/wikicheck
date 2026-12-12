@@ -440,10 +440,10 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
       { label: 'Edits per month', value: `${Math.round(editsPer30)}`, score: null },
       { label: 'Protection', value: `${prot}${protEdit ? ` (keeps new and anonymous accounts out, so it ${effect('protected')})` : ''}`, score: null },
       { label: 'Watchers', value: `${page.watchers == null ? 'Fewer than 30' : page.watchers.toLocaleString()} (more watchers ${effect('watchers')}: it marks a prominent target)`, score: null },
-      { label: 'Anonymous editors', value: `${Math.round(anonFrac * 100)}% of the last ${windowRevs.length} edits (more anonymous editing ${effect('anon')})`, score: null },
+      { label: 'Anonymous editors', value: `${Math.round(anonFrac * 100)}% of the last ${Math.min(50, allRevs.length)} edits (more anonymous editing ${effect('anon')})`, score: null },
       { label: 'New or anonymous editors', value: `${unestCount} of last ${windowRevs.length} edits (shown for context; not part of the score)`, score: null },
       { label: 'Newest edit revert risk', value: latestReviewed ? 'Made by an experienced editor' : latestRR == null ? 'Unavailable' : `${Math.round(latestRR * 100)}%`, score: latestReviewed || latestRR != null ? Math.round(rrScore) : null },
-      { label: 'Activity this week', value: `${editsLastWeek} edits, ${recentReverts} reverts${editWar ? ' (possible edit war)' : ''}`, score: null }
+      { label: 'Activity this week', value: `${editsLastWeek} edit${editsLastWeek === 1 ? '' : 's'}, ${recentReverts} revert${recentReverts === 1 ? '' : 's'}${editWar ? ' (possible edit war)' : ''}`, score: null }
     ],
     lastGood,
     lastEdit: { timestamp: latest.timestamp, user: latest.user, comment: latest.comment, url: latest.parentid ? diffUrl(latest) : null },
