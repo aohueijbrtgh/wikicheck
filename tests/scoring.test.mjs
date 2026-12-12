@@ -59,10 +59,13 @@ test('accuracy: an old Featured grade the ML model disagrees with counts less', 
 });
 
 test('reliability: protected, heavily watched pages get an explanation', () => {
-  const r = score({ dom: {}, page: { protection: [{ type: 'edit', level: 'autoconfirmed' }], watchers: 20000 } });
-  assert.match(r.reliabilityNote, /protected and closely watched/);
+  // A busy page that is often vandalized.
+  const revs = revsEvery(200, 3, Object.fromEntries(Array.from({ length: 200 }, (_, i) => [i, i % 10 === 1 ? ['mw-reverted'] : i % 10 === 0 ? ['mw-undo'] : []])));
+  revs.forEach((r, i) => { if (i % 10 === 1) r.anon = true; });
+  const r = score({ dom: {}, revs, page: { protection: [{ type: 'edit', level: 'autoconfirmed' }], watchers: 20000 } });
+  assert.match(r.reliabilityNote, /edit protection lowers the risk/);
   assert.equal(r.reliabilityTag, '🛡 Protected, watched target');
-  assert.equal(score({ dom: {}, page: { watchers: 50 } }).reliabilityNote, null);
+  assert.equal(score({ dom: {}, revs, page: { watchers: 50 } }).reliabilityNote, null);
 });
 
 test('scores stay within 0 to 100', () => {

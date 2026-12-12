@@ -31,7 +31,7 @@ Open any Wikipedia article. A small badge with the article's scores appears next
 ### Scores
 
 - **Accuracy (0–100)** comes from the article's quality grade and Wikimedia's article-quality model, how well it's cited (citations per 1,000 words, paragraphs with no citation, [citation needed] tags), how many of its sources Wikipedia rates unreliable, and cleanup or dispute tags. It agrees closely with Wikipedia's own quality grades (tested on 136 graded articles).
-- **Reliability (0–100)**: higher means the article is less likely to show vandalised content in the next 30 days. It's based on how often past edits were reverted, how busy and how anonymous recent editing is, page protection and the number of watchers (fitted on 310 articles). Protection and watchers lower the score: they mark pages that attract vandalism, not pages that are safer.
+- **Reliability (0–100)**: higher means the article is less likely to show vandalised content in the next 30 days. It's based on how often past edits were reverted, how busy and how anonymous recent editing is, page protection and the number of watchers. The model was trained on about 17,000 past snapshots of 3,500 articles and tested on 1,200 later snapshots of other articles (AUC 0.93); see `tools/reliability/report.md`. Edit protection raises the score; busy, prominent pages and anonymous editing lower it.
 - **Suspicious edits** are highlighted in red and recent edits in yellow. Hover a highlight to see who changed it and when. If the newest edits look like vandalism, the panel links to the last good version.
 - **Source quality**: sentences that rely on sites Wikipedia rates as unreliable are marked, and the badge counts them.
 
