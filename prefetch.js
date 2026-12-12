@@ -5,7 +5,11 @@
   if (!m || location.search) return;
   let title;
   try { title = decodeURIComponent(m[1]).replace(/_/g, ' '); } catch { return; }
-  if (/^(Main Page|Special:|Talk:|User( talk)?:|Wikipedia( talk)?:|File( talk)?:|Template( talk)?:|Help( talk)?:|Category( talk)?:|Portal( talk)?:|Draft( talk)?:|Module( talk)?:|MediaWiki( talk)?:|TimedText( talk)?:)/i.test(title)) return;
+  if (title === 'Main Page') return;
+  // Namespaces in any language look like "Prefix:Name" with no space after the colon (Talk:, Benutzer:, Discussion:).
+  // Articles such as "Star Wars: Episode IV" have a space. The rare article without one ("Re:Zero") just isn't
+  // prefetched; content.js still scores it once the page has loaded.
+  if (/^[^:]+:\S/.test(title)) return;
   chrome.storage.sync.get({ recentDays: 7 }, (s) => {
     chrome.runtime.sendMessage({ type: 'prefetch', payload: { host: location.hostname, title, recentDays: s.recentDays } });
   });

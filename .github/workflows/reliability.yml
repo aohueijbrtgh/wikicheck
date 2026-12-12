@@ -1,15 +1,13 @@
 # Rebuilds the Reliability model: downloads the training data from Wikipedia, refits, and commits
 # tools/reliability/data.csv, report.md and reliability-model.js back to the branch it ran on.
-# Start it from the Actions tab (Reliability model > Run workflow); it also runs when the scripts change.
+# Start it from the Actions tab (Reliability model > Run workflow) on the branch the results should go to.
+# It runs only when started by hand: a push trigger also fired on unrelated branches (any push whose diff touched
+# the scripts) and tried to commit its results back to them.
 # Delete tools/reliability/titles.json first to draw a fresh sample of articles.
 name: Reliability model
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'tools/reliability/collect.mjs'
-      - 'tools/reliability/fit.mjs'
 
 permissions:
   contents: write

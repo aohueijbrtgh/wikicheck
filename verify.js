@@ -365,7 +365,8 @@ globalThis.WikiCheckVerify = (() => {
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
       running = null;
-      onProgress && onProgress({ ...counts, finished: true });
+      // stopped: you pressed Stop before every citation was checked, so the counts cover only part of the page.
+      onProgress && onProgress({ ...counts, finished: true, stopped: stop && !counts.needPermission });
       return counts;
     })();
     running.stop = () => { stop = true; };

@@ -2,6 +2,10 @@
 
 A Manifest V3 Chrome extension that scores Wikipedia articles and checks citations. Plain JS, no bundler and no framework. Everything is free: the MediaWiki API, Wikimedia Lift Wing, OpenAlex/Europe PMC, the Wayback Machine, and an on-device model via transformers.js. Read this file first, then only the files your task touches.
 
+## Tone
+
+WikiCheck gives quick, rough estimates. In anything users read (panel, help, README, store text), don't claim how accurate a score or check is (no AUC figures, no "right 9 times in 10"). Test results belong in `tools/` reports and code comments.
+
 ## Commands
 
 - `npm install` once, then `npm run check` runs lint, tests and the release build. CI runs the same thing.
@@ -16,7 +20,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 |---|---|
 | `background.js` | Service worker (ES module). Fetches page info, revisions and Lift Wing data, calls `computeScores`, caches results. Message types: analyze, prefetch, history, talk, rsp, readCitation, rerank, grantSources, clearSaved, openMap, devReload (dev only). |
 | `wikiapi.js` | `mwFetch`: one MediaWiki API call (JSON, 12 s timeout), shared by the background and the map. |
-| `scoring.js` | Pure scoring functions, no network: `computeScores` (Accuracy and Reliability 0 to 100), `exposureStats`, vandalism heuristics (`scanAddedText`, `segmentLooksBad`). The weights were fitted on graded articles, so change them with care. |
+| `scoring.js` | Pure scoring functions, no network: `computeScores` (Accuracy and Reliability 0 to 100), `exposureStats`, vandalism heuristics (`scanAddedText`, `segmentLooksBad`). Accuracy's weights are set by hand; Reliability's come from `reliability-model.js`. |
 | `reliability-model.js` | Generated weights of the Reliability model (by `tools/reliability/fit.mjs`). Don't edit by hand. |
 | `content.js` | Badge next to the title and the details panel (in a shadow root, styled by `panel-style.js`, plus `content.css`). Wires up everything else. |
 | `domsignals.js` | Counts words, refs, inline tags, banners and cited paragraphs for the Accuracy score. |
