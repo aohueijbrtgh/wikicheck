@@ -20,6 +20,7 @@
   const oldid = params.get('oldid');
 
   let lastResult = null;
+  let pinEdits = false; // see scrollToEdits
   let lastError = null;
   const DEFAULTS = { mode: 'quick', position: 'title', recentDays: 7, highlights: true, flagged: true, sourceTypes: true, ageChips: true };
   let settings = { ...DEFAULTS };
@@ -179,8 +180,11 @@
   badge.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const fromDisputes = e.composedPath().includes(badge.querySelector('.dispchip'));
-    panel.hidden = fromDisputes ? false : !panel.hidden;
+    const path = e.composedPath();
+    const fromDisputes = path.includes(badge.querySelector('.dispchip'));
+    // The edit alert ("Suspicious edit", "Check recent edit"…) jumps to the list of recent edits.
+    const fromAlert = path.includes(badge.querySelector('.alert')) && !!lastResult;
+    panel.hidden = fromDisputes || fromAlert ? false : !panel.hidden;
     if (!panel.hidden) {
       panel.scrollTop = 0; // a newly opened panel starts at the top
       renderPanel();
@@ -189,6 +193,12 @@
       // Scrolls only the panel; scrollIntoView would also scroll the article page.
       const d = fromDisputes && panel.querySelector('.disputes');
       if (d) panel.scrollTop += d.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      pinEdits = fromAlert;
+      if (fromAlert) {
+        const r = panel.querySelector('details.recent');
+        if (r) r.open = true;
+        scrollToEdits();
+      }
     }
   });
   const modeBtn = shadow.querySelector('.modebtn');
@@ -301,6 +311,13 @@
   // Redraws the panel but keeps your place: open or closed sections and the scroll position stay as they were,
   // so the panel doesn't jump when the talk page, history or new results arrive.
   const sectionKey = (d) => (d.querySelector('summary')?.firstChild?.textContent || '').replace(/[\d()]/g, '').trim();
+  // After a click on the edit alert, the panel stays on the recent edits while the history chart above
+  // them loads, until the reader scrolls or clicks in the panel.
+  function scrollToEdits() {
+    const r = panel.querySelector('details.recent');
+    if (r) panel.scrollTop += r.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+  }
+  for (const ev of ['wheel', 'pointerdown', 'keydown', 'touchstart']) panel.addEventListener(ev, () => { pinEdits = false; }, { passive: true });
   function renderPanel() {
     const open = new Map([...panel.querySelectorAll('details')].map((d) => [sectionKey(d), d.open]));
     const top = panel.scrollTop;
@@ -310,6 +327,7 @@
       if (open.has(k) && d.open !== open.get(k)) d.open = open.get(k);
     }
     panel.scrollTop = top;
+    if (pinEdits) scrollToEdits();
   }
   function drawPanel() {
     if (lastError) {
@@ -377,7 +395,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
         <p class="explain">${esc(r.explain.reliability)}</p><table>${rows(r.reliabilityBreakdown)}</table></details>
       <details class="hist" open><summary>Stability history <span class="q">last 12 months</span></summary>
         <div class="histbody">${renderHistory()}</div></details>
-      <details ${r.status.level === 'bad' ? 'open' : ''}><summary>Unreviewed recent edits (${r.recentEdits.length})</summary>
+      <details class="recent" ${r.status.level === 'bad' ? 'open' : ''}><summary>Unreviewed recent edits (${r.recentEdits.length})</summary>
         <p class="explain">${esc(r.explain.status)}</p><ul class="edits">${edits}</ul></details>
       <div class="ft">
         <a href="${esc(r.historyUrl)}" target="_blank">Page history</a>
