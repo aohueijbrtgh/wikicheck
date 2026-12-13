@@ -4,6 +4,7 @@
 // Runs in an extension page (offscreen document or the test page), never in Wikipedia's page.
 import * as pdfjs from './lib/pdf.min.mjs';
 import { keepEmbedded } from './embedded.js';
+import { landedOnHomepage } from './redirect.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.min.mjs');
 
@@ -148,6 +149,8 @@ export async function readUrl(url) {
   const res = await get(url);
   const type = (res.headers.get('content-type') || '').toLowerCase();
   if (!res.ok) { res.body?.cancel().catch(() => {}); return { ok: false, url, error: `the site answered ${res.status}` + (res.status === 403 || res.status === 429 ? ' (it blocks automated downloads)' : res.status === 404 || res.status === 410 ? ' (page gone)' : '') }; }
+  // A moved or deleted page that the site sends to its front page: treated like a dead link, so the archive is tried.
+  if (landedOnHomepage(url, res.url)) { res.body?.cancel().catch(() => {}); return { ok: false, url: res.url, error: 'the link redirects to the site\'s homepage (page gone)' }; }
   const { buf, cut } = await readBody(res, type.includes('pdf') ? MAX_PDF_BYTES : MAX_BYTES);
   const isPdf = type.includes('pdf') || (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46);
   if (isPdf) {

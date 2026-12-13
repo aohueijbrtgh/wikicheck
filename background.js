@@ -263,7 +263,8 @@ async function clearSaved() {
 
 // Version of what the reader keeps from a page. Raising it makes saved sources be read again.
 // 2: drops code, settings and other articles' teasers from a page's embedded data (2.9.1).
-const READER = 2;
+// 3: a link that redirects to the site's homepage counts as dead, so the archived copy is read instead (2.9.2).
+const READER = 3;
 async function readCitation(src) {
   const granted = await chrome.permissions.contains({ origins: ['<all_urls>'] });
   if (!granted) return { ok: false, needPermission: true, tried: [] };
