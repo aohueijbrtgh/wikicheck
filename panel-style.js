@@ -7,9 +7,11 @@ globalThis.WIKICHECK_CSS = `
 :host(.dark) { --bg: #1f2023; --fg: #eaecf0; --muted: #a2a9b1; --line: #3a3d42; --soft: #2a2c30;
   --good: #3ec4a0; --goodbg: #123d33; --mid: #e8a33a; --midbg: #3f3018; --bad: #ff8173; --badbg: #4a1f1b; }
 :host([data-pos=corner]) { position: fixed; top: 64px; right: 16px; z-index: 2147483000; margin: 0; }
-.badge { display: inline-flex; gap: 6px; align-items: center; padding: 3px 4px; border: 1px solid var(--line); border-radius: 999px;
-  background: var(--bg); color: var(--fg); cursor: pointer; font: inherit; font-size: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-.badge.corner { box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+.badge { display: inline-flex; gap: 6px; align-items: center; padding: 0; border: 0; border-radius: 999px;
+  background: none; color: var(--fg); cursor: pointer; font: inherit; font-size: 12px; }
+/* Floating over the article, each chip gets its own shadow (there is no outline around them). */
+.badge.corner > :not([hidden]) { box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.badge.corner > :not([hidden]):hover { box-shadow: inset 0 0 0 1px currentColor, 0 2px 8px rgba(0,0,0,.2); }
 /* When the badge runs out of room it wraps between chips, never inside one ("Many reverts" stays on one line). */
 .badge { flex-wrap: wrap; row-gap: 4px; }
 .badge > * { white-space: nowrap; }
