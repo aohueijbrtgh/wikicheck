@@ -3,6 +3,7 @@
 // (OpenAlex, Europe PMC), the archive copy linked in the citation, and the Wayback Machine.
 // Runs in an extension page (offscreen document or the test page), never in Wikipedia's page.
 import * as pdfjs from './lib/pdf.min.mjs';
+import { keepEmbedded } from './embedded.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.min.mjs');
 
@@ -92,7 +93,7 @@ export function htmlText(html) {
       walk(JSON.parse(s.textContent));
     } catch { /* bad JSON */ }
   }
-  // Frameworks (Next.js, Nuxt...) embed page content as JSON; keep its long prose strings as a fallback.
+  // Frameworks (Next.js, Nuxt...) embed page content as JSON; the article's own prose in it is a fallback (see embedded.js).
   const embedded = [];
   for (const s of doc.querySelectorAll('script#__NEXT_DATA__, script[type="application/json"], script#__NUXT_DATA__')) {
     const txt = s.textContent;
@@ -100,7 +101,7 @@ export function htmlText(html) {
     for (const m of txt.matchAll(/"((?:[^"\\]|\\.){80,})"/g)) {
       let v;
       try { v = JSON.parse(`"${m[1]}"`); } catch { continue; }
-      if (/\s/.test(v) && !/^[\w-]+:\/\//.test(v) && (v.match(/ /g) || []).length > 10) embedded.push(v.replace(/<[^>]+>/g, ' '));
+      if (/\s/.test(v) && !/^[\w-]+:\/\//.test(v) && (v.match(/ /g) || []).length > 10) embedded.push(v);
     }
   }
   doc.querySelectorAll('script, style, noscript, svg, template, iframe, form, nav, header, footer, aside, button, select, ' +
@@ -111,7 +112,10 @@ export function htmlText(html) {
   const body = doc.body ? doc.body.textContent : '';
   let text = [title, desc, ...ld, body].join('\n');
   const words = (body.match(/\S+/g) || []).length;
-  if (words < 300 && embedded.length) text += '\n' + embedded.join('\n');
+  if (words < 300 && embedded.length) {
+    const kept = keepEmbedded(embedded.map((v) => v.replace(/<[^>]+>/g, ' ')), title, desc);
+    if (kept.length) text += '\n' + kept.join('\n');
+  }
   text = text.replace(/[ \t ]+/g, ' ').replace(/\n\s*\n+/g, '\n');
   return { text, title, paywall: PAYWALL.test(body.slice(0, 200000)) && words < 600 };
 }
