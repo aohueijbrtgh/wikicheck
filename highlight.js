@@ -61,6 +61,27 @@ globalThis.WikiCheckHL = (() => {
     return [i, i + t.length];
   }
 
+  // Where text was cut: the words on either side, which now meet, found once in the page (spaces ignored).
+  // Returns the index position just after the words before the cut, or null when missing or ambiguous.
+  function locatePoint(idx, seg) {
+    if (!idx.compact) {
+      let c = '';
+      const map = [];
+      for (let i = 0; i < idx.text.length; i++) if (idx.text[i] !== ' ') { c += idx.text[i]; map.push(i); }
+      idx.compact = c;
+      idx.cmap = map;
+    }
+    const strip = (x) => (x || '').replace(/[\s ]+/g, '');
+    for (const n of [20, 12]) {
+      const b = strip(seg.before).slice(-n), a = strip(seg.after).slice(0, n);
+      if (!b || b.length + a.length < 10) continue;
+      const i = idx.compact.indexOf(b + a);
+      if (i < 0 || idx.compact.indexOf(b + a, i + 1) >= 0) continue;
+      return idx.cmap[i + b.length - 1] + 1;
+    }
+    return null;
+  }
+
   // Convert [start, end) in the index into per-node pieces.
   function pieces(idx, start, end) {
     const out = [];
@@ -74,7 +95,7 @@ globalThis.WikiCheckHL = (() => {
   }
 
   function wrapAll(items) {
-    // items: {node, from, to, kind, title, url}. Highest priority first, no overlaps per node.
+    // items: {node, from, to, kind, title, url}. Highest priority first, no overlaps per node. from === to is a cut.
     items.sort((a, b) => PRIORITY[b.kind] - PRIORITY[a.kind]);
     const byNode = new Map();
     for (const it of items) {
@@ -88,12 +109,13 @@ globalThis.WikiCheckHL = (() => {
       for (const it of list) {
         if (!node.parentNode) continue;
         const tail = node.splitText(it.from);
-        tail.splitText(it.to - it.from);
         const mark = document.createElement('mark');
-        mark.className = `wc-hl wc-${it.kind}`;
+        mark.className = `wc-hl wc-${it.kind}${it.from === it.to ? ' wc-rm' : ''}`;
         meta.set(mark, it.meta);
         if (it.meta?.url) mark.dataset.diff = it.meta.url;
         tail.parentNode.insertBefore(mark, tail);
+        if (it.from === it.to) continue; // a cut: the mark stays empty and draws its own sign
+        tail.splitText(it.to - it.from);
         mark.appendChild(tail);
       }
     }
@@ -120,6 +142,15 @@ globalThis.WikiCheckHL = (() => {
     for (const e of result.highlightEdits || []) {
       for (const seg of e.segments) {
         if (seg.kind === 'recent' && opts.recent === false) continue; // Quick check mode shows only suspected vandalism
+        if (seg.removed) {
+          // A cut: an empty mark where the text was, showing what was removed on hover.
+          const p = locatePoint(idx, seg);
+          if (p == null || !idx.nodes[p - 1]) continue;
+          const m = { kind: seg.kind, text: '', removed: seg.removed, user: e.user, timestamp: e.timestamp, revertRisk: e.revertRisk, url: e.url, host: globalThis.WikiCheckDemo?.HOST || location.hostname };
+          const off = idx.offs[p - 1] + 1;
+          items.push({ node: idx.nodes[p - 1], from: off, to: off, kind: seg.kind, title: 'removed', meta: m });
+          continue;
+        }
         const r = locate(idx, seg);
         if (!r) continue;
         const m = { kind: seg.kind, text: seg.text, old: seg.old, user: e.user, timestamp: e.timestamp, revertRisk: e.revertRisk, url: e.url, host: globalThis.WikiCheckDemo?.HOST || location.hostname };
@@ -306,7 +337,9 @@ globalThis.WikiCheckHL = (() => {
         ${m.help ? `<div class="links"><a href="${esc(m.help)}" target="_blank">What this tag means ↗</a></div>` : ''}</div>`;
     } else {
       const head = m.kind === 'sus' ? '⚠ Possibly vandalized' : '✎ Recently edited';
-      const change = m.old
+      const change = m.removed != null
+        ? `<div class="lbl">Removed</div><div class="chg"><del>${esc(clip(m.removed))}</del></div>`
+        : m.old
         ? `<div class="lbl">Changed</div><div class="chg"><del>${esc(clip(m.old))}</del><span class="arrow">→</span><ins>${esc(clip(m.text))}</ins></div>`
         : `<div class="lbl">Added</div><div class="chg"><ins>${esc(clip(m.text))}</ins></div>`;
       const risk = m.revertRisk != null

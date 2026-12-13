@@ -1,7 +1,7 @@
 // Unit tests for the scoring maths (no network).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeScores, exposureStats, isTempName } from '../scoring.js';
+import { computeScores, exposureStats, isTempName, extractSegments } from '../scoring.js';
 
 const now = Date.parse('2026-12-01T00:00:00Z');
 const hoursAgo = (h) => new Date(now - h * 3600e3).toISOString();
@@ -74,4 +74,38 @@ test('scores stay within 0 to 100', () => {
     const r = score({ dom, revs });
     assert.ok(r.accuracy >= 0 && r.accuracy <= 100 && r.reliability >= 0 && r.reliability <= 100);
   }
+});
+
+// One changed row of a MediaWiki diff table: the old line with <del> parts, the new line with <ins> parts.
+const diffRow = (oldHtml, newHtml) => `<tr><td class="diff-marker"></td><td class="diff-deletedline diff-side-deleted"><div>${oldHtml}</div></td><td class="diff-marker"></td><td class="diff-addedline diff-side-added"><div>${newHtml}</div></td></tr>`;
+
+test('extractSegments: a cut with nothing in its place becomes a removed marker', () => {
+  const segs = extractSegments(diffRow(
+    'Critics have called it one of the worst personality tests<del class="diffchange"> in existence</del>, citing poor reliability.',
+    'Critics have called it one of the worst personality tests, citing poor reliability.'
+  ));
+  assert.equal(segs.length, 1);
+  assert.equal(segs[0].text, '');
+  assert.equal(segs[0].removed.trim(), 'in existence');
+  assert.match(segs[0].before, /worst personality tests\s*$/);
+  assert.match(segs[0].after, /^, citing/);
+});
+
+test('extractSegments: replaced words pair with what they replaced, not a removed marker', () => {
+  const segs = extractSegments(diffRow(
+    'The bridge was designed by <del class="diffchange">John Adam</del> in the year 1901 for the city.',
+    'The bridge was designed by <ins class="diffchange">John Adams</ins> in the year 1901 for the city.'
+  ));
+  assert.equal(segs.length, 1);
+  assert.equal(segs[0].text, 'John Adams');
+  assert.equal(segs[0].old, 'John Adam');
+  assert.equal(segs[0].removed, undefined);
+});
+
+test('extractSegments: a cut of only punctuation is not marked', () => {
+  const segs = extractSegments(diffRow(
+    'The bridge was opened in 1901<del class="diffchange">,</del> and it carries a road and a railway.',
+    'The bridge was opened in 1901 and it carries a road and a railway.'
+  ));
+  assert.equal(segs.length, 0);
 });

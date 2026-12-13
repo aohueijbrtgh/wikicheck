@@ -69,3 +69,10 @@ html.skin-theme-clientpref-night .wc-age-chip { background: #3f3018; color: #e8a
   html.skin-theme-clientpref-os ::highlight(wc-type-none) { background-color: rgba(255, 160, 60, .16); }
   html.skin-theme-clientpref-os .wc-age-chip { background: #3f3018; color: #e8a33a; }
 }
+/* Where a recent edit cut text: a small sign; hover it to see what was removed. */
+mark.wc-hl.wc-rm { background: none; box-shadow: none; padding: 0 1px; cursor: help; }
+mark.wc-hl.wc-rm::before { content: "⌫"; font-size: .75em; vertical-align: .2em; color: #d33; }
+mark.wc-hl.wc-rm.wc-recent::before { color: #b07d00; }
+html.skin-theme-clientpref-night mark.wc-hl.wc-rm, html.skin-theme-clientpref-os mark.wc-hl.wc-rm { background: none; }
+html.skin-theme-clientpref-night mark.wc-hl.wc-rm.wc-sus::before { color: #ff8173; }
+html.skin-theme-clientpref-night mark.wc-hl.wc-rm.wc-recent::before { color: #e8b33a; }
