@@ -20,6 +20,7 @@
   const oldid = params.get('oldid');
 
   let lastResult = null;
+  let pinEdits = false; // see scrollToEdits
   let lastError = null;
   const DEFAULTS = { mode: 'quick', position: 'title', recentDays: 7, highlights: true, flagged: true, sourceTypes: true, ageChips: true };
   let settings = { ...DEFAULTS };
@@ -190,12 +191,14 @@
       loadHistory();
       // The dispute / talk debate chip jumps straight to the list of debates.
       // Scrolls only the panel; scrollIntoView would also scroll the article page.
-      let d = fromDisputes && panel.querySelector('.disputes');
-      if (fromAlert) {
-        d = panel.querySelector('details.recent');
-        if (d) d.open = true;
-      }
+      const d = fromDisputes && panel.querySelector('.disputes');
       if (d) panel.scrollTop += d.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      pinEdits = fromAlert;
+      if (fromAlert) {
+        const r = panel.querySelector('details.recent');
+        if (r) r.open = true;
+        scrollToEdits();
+      }
     }
   });
   const modeBtn = shadow.querySelector('.modebtn');
@@ -308,6 +311,13 @@
   // Redraws the panel but keeps your place: open or closed sections and the scroll position stay as they were,
   // so the panel doesn't jump when the talk page, history or new results arrive.
   const sectionKey = (d) => (d.querySelector('summary')?.firstChild?.textContent || '').replace(/[\d()]/g, '').trim();
+  // After a click on the edit alert, the panel stays on the recent edits while the history chart above
+  // them loads, until the reader scrolls or clicks in the panel.
+  function scrollToEdits() {
+    const r = panel.querySelector('details.recent');
+    if (r) panel.scrollTop += r.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+  }
+  for (const ev of ['wheel', 'pointerdown', 'keydown', 'touchstart']) panel.addEventListener(ev, () => { pinEdits = false; }, { passive: true });
   function renderPanel() {
     const open = new Map([...panel.querySelectorAll('details')].map((d) => [sectionKey(d), d.open]));
     const top = panel.scrollTop;
@@ -317,6 +327,7 @@
       if (open.has(k) && d.open !== open.get(k)) d.open = open.get(k);
     }
     panel.scrollTop = top;
+    if (pinEdits) scrollToEdits();
   }
   function drawPanel() {
     if (lastError) {
