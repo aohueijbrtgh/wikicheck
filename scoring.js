@@ -62,18 +62,28 @@ export function isUnestablished(u, atTs) {
 }
 
 // --- Diff scanning ---------------------------------------------------------
+// Strong words count in any case. Slang that is also an ordinary name or word ("Lol" the film, "Poop deck",
+// "XD" the processor feature) counts only when written in lower case, the way graffiti usually is.
 const BAD = [
   // Deliberately excludes words that appear in normal encyclopedic text (sex, gay, fat, balls, Hitler...).
   'fuck', 'fucking', 'fucked', 'fucker', 'shit', 'shitty', 'bullshit', 'bitch', 'cunt', 'dickhead', 'pussy', 'asshole',
-  'wanker', 'twat', 'slut', 'whore', 'faggot', 'retard', 'retarded', 'nigger', 'nigga', 'poopy', 'poop', 'butthole', 'fart',
-  'farts', 'boobs', 'lol', 'lmao', 'lmfao', 'rofl', 'hahaha', 'hahahaha', 'xd', 'yolo', 'skibidi', 'rizz', 'gyatt', 'bruh',
-  'deez nuts', 'sucks balls', 'is gay', 'is a loser', 'is ugly', 'is stupid', 'is dumb', 'smells bad', 'stinks', 'sussy', 'amogus'
+  'wanker', 'twat', 'slut', 'whore', 'faggot', 'retard', 'retarded', 'nigger', 'nigga', 'butthole', 'boobs',
+  'deez nuts', 'sucks balls', 'is gay', 'is a loser', 'is ugly', 'is stupid', 'is dumb', 'smells bad', 'sussy', 'amogus'
 ];
+const SLANG = ['poopy', 'poop', 'fart', 'farts', 'lol', 'lmao', 'lmfao', 'rofl', 'hahaha', 'hahahaha', 'xd', 'yolo', 'skibidi',
+  'rizz', 'gyatt', 'bruh', 'stinks'];
 const BAD_RE = new RegExp(`\\b(${BAD.join('|')})\\b`, 'gi');
+const SLANG_RE = new RegExp(`\\b(${SLANG.join('|')})\\b(?! deck)`, 'g');
 const SELF_RE = /\b(is my (bf|gf|boyfriend|girlfriend|bestie|friend)|was here|i love you|i am the best|my name is|follow me|subscribe to)\b/gi;
+// Shouting is all-caps ordinary words, not a list of acronyms (NASA ESA JAXA...).
+const SHOUT_WORDS = /\b(THE|AND|IS|ARE|YOU|THIS|THAT|WAS|HE|SHE|IT|MY|HIS|HER|NOT|SUCKS|LOVE|HATE)\b/g;
 
 // Diff HTML to plain text (decodeEntities is defined further down, with the highlight helpers).
 const decode = (s) => decodeEntities(s.replace(/<[^>]+>/g, ''));
+
+// Text a reader would see: refs, templates, link targets and bare URLs are dropped, so numbers in infoboxes,
+// archive ids and URLs don't look like keyboard mashing or repeated characters.
+const readable = (t) => t.split('\n').map((line) => wikiToPlain(line)).join('\n').replace(/(?:https?:)?\/\/\S+/g, ' ');
 
 function cells(html, cls) {
   const out = [];
@@ -89,20 +99,21 @@ function cells(html, cls) {
 }
 
 function countBad(t) {
-  return (t.match(BAD_RE) || []).length + (t.match(SELF_RE) || []).length;
+  return (t.match(BAD_RE) || []).length + (t.match(SLANG_RE) || []).length + (t.match(SELF_RE) || []).length;
 }
 
 export function scanAddedText(html) {
-  const added = cells(html, 'diff-addedline');
-  const removed = cells(html, 'diff-deletedline');
+  const addedRaw = cells(html, 'diff-addedline');
+  const added = readable(addedRaw);
+  const removed = readable(cells(html, 'diff-deletedline'));
   const flags = [];
   const bad = countBad(added) - countBad(removed);
   if (bad > 0) flags.push(`${bad} slang or profanity term${bad > 1 ? 's' : ''} added`);
   const letters = added.replace(/[^A-Za-z]/g, '');
   const caps = added.replace(/[^A-Z]/g, '');
-  if (letters.length >= 40 && caps.length / letters.length > 0.6) flags.push('lots of ALL CAPS');
-  if (/(.)\1{6,}/.test(added.replace(/[=\-'\s|{}[\]*#:.]/g, ''))) flags.push('repeated characters');
-  if (/!{3,}|\?{3,}/.test(added)) flags.push('excessive punctuation');
+  if (letters.length >= 40 && caps.length / letters.length > 0.6 && (added.match(SHOUT_WORDS) || []).length >= 2) flags.push('lots of ALL CAPS');
+  if (/(\p{L})\1{6,}/u.test(added)) flags.push('repeated characters');
+  if (/!{3,}|\?{3,}/.test(addedRaw.replace(/(?:https?:)?\/\/\S+/g, ' '))) flags.push('excessive punctuation');
   if (/\b[bcdfghjklmnpqrstvwxz]{7,}\b/i.test(added)) flags.push('keyboard mashing');
   return { flags, addedChars: added.length, removedChars: removed.length, severity: Math.min(1, flags.length * 0.35 + Math.max(0, bad) * 0.15) };
 }
@@ -582,7 +593,6 @@ export function extractSegments(html) {
 }
 
 export function segmentLooksBad(t) {
-  BAD_RE.lastIndex = 0;
-  SELF_RE.lastIndex = 0;
-  return BAD_RE.test(t) || SELF_RE.test(t);
+  BAD_RE.lastIndex = SLANG_RE.lastIndex = SELF_RE.lastIndex = 0;
+  return BAD_RE.test(t) || SLANG_RE.test(t) || SELF_RE.test(t);
 }

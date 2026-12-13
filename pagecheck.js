@@ -39,3 +39,7 @@ export function looksLikeCookieWall(text, prose) {
   const hits = (String(text).match(CONSENT) || []).length;
   return hits >= 6 && hits / words >= 0.02 && (prose < 600 || hits / words >= 0.04);
 }
+
+// Public domains whose names resolve to any address written in them (10.0.0.1.nip.io) or to this computer
+// (localtest.me). Source checks never download from them (extract.js and the private network rules in background.js).
+export const WILDCARD_DNS = ['nip.io', 'sslip.io', 'xip.io', 'traefik.me', 'localtest.me', 'lvh.me', 'vcap.me', 'lacolhost.com'];

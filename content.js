@@ -616,7 +616,16 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
   }
   WikiCheckVerify.onMarks = () => saveChecks(false);
 
+  // Each run is numbered, so an answer that arrives after a newer run started is ignored.
+  let runSeq = 0;
+  let rspWait = null; // the reliable sources list, while it is still downloading
+  function useRSP(rsp) {
+    srcResult = WikiCheckSources.check(contentRoot(), rsp);
+    const { checked, good, bad, deprecated } = srcResult;
+    domCache.sources = { checked, good, bad, deprecated };
+  }
   async function run(force = false) {
+    const seq = ++runSeq;
     lastError = null;
     badge.classList.add('loading');
     if (!panel.hidden) renderPanel();
@@ -624,15 +633,29 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       loadTalk();
       domCache = domSignals(); // measure before highlights change the DOM
       // WP:RSP is English Wikipedia's list, so other languages are not checked against it.
-      const rsp = site.startsWith('en.') ? await getRSP() : null;
-      if (rsp) {
-        srcResult = WikiCheckSources.check(contentRoot(), rsp);
-        const { checked, good, bad, deprecated } = srcResult;
-        domCache.sources = { checked, good, bad, deprecated };
+      if (site.startsWith('en.')) rspWait = getRSP();
+    }
+    if (rspWait) {
+      // The list is saved for a week, so this is usually instant. When it has to be downloaded, the scores
+      // don't wait for it: they are shown first and worked out again (from saved data) once it arrives.
+      const p = rspWait;
+      const rsp = await Promise.race([p, new Promise((r) => setTimeout(() => r(undefined), 1500))]);
+      if (rsp !== undefined) {
+        rspWait = null;
+        if (rsp) useRSP(rsp);
+      } else {
+        p.then((late) => {
+          if (rspWait !== p) return;
+          rspWait = null;
+          if (late) { useRSP(late); run(); }
+        });
       }
     }
+    if (seq !== runSeq) return;
     chrome.runtime.sendMessage({ type: 'analyze', payload: { host: site, title, oldid, revid, dom: domCache, force, recentDays: settings.recentDays } }, (res) => {
-      if (chrome.runtime.lastError || !res) lastError = chrome.runtime.lastError?.message || 'No response';
+      const err = chrome.runtime.lastError;
+      if (seq !== runSeq) return; // a newer run has started; its answer will be shown instead
+      if (err || !res) lastError = err?.message || 'No response';
       else if (!res.ok) lastError = res.error;
       else lastResult = res.result;
       if (lastError === 'Not an article') { host.remove(); return; }

@@ -2,6 +2,7 @@
 // Fetches free Wikimedia data (MediaWiki Action API + Lift Wing ML models) and computes scores.
 import { computeScores, scanAddedText, isTrustedUser, isUnestablished, extractSegments, segmentLooksBad, isTempName } from './scoring.js';
 import { mwFetch } from './wikiapi.js';
+import { WILDCARD_DNS } from './pagecheck.js';
 
 const UA = `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension; accuracy and vandalism radar)`;
 let requestCount = 0; // reported with each analysis (approximate when two articles load at the same time)
@@ -20,14 +21,20 @@ let liftwingBaseIdx = 0;
 // Source checks download cited pages. A public link could redirect to an address on your own network (a router,
 // printer or intranet page); extract.js checks the first and final address, but the browser follows the hops in
 // between by itself. These rules make Chrome refuse any request WikiCheck itself makes to a private, loopback or
-// link-local address, at every hop. They only touch this extension's requests, never pages you browse, and only
+// link-local address, at every hop, and to names that only work on a local network or that point wherever you
+// ask (nip.io and the like). A public name that its owner points at a private address still gets through, since
+// an extension can't look up addresses itself. They only touch this extension's requests, never pages you browse, and only
 // take effect where WikiCheck has host access (that is, once source checks are turned on).
 const H = '([:/?#]|$)';
 const PRIVATE_URL_RX = [
-  `^https?://(localhost|[^/:?#]+\\.(localhost|local|internal|lan|home|corp|intranet))${H}`,
+  `^https?://(localhost|[^/:?#]+\\.(localhost|local|internal|lan|home|corp|intranet))\\.?${H}`,
   `^https?://(127|10|0)\\.[0-9]+\\.[0-9]+\\.[0-9]+${H}`,
   `^https?://(192\\.168|169\\.254|172\\.(1[6-9]|2[0-9]|3[01])|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\\.[0-9]+\\.[0-9]+${H}`,
-  `^https?://\\[(::1?|f[cd][0-9a-f]*:[^\\]]*|fe80:[^\\]]*|::ffff:[^\\]]*)\\]`
+  `^https?://\\[(::1?|f[cd][0-9a-f]*:[^\\]]*|fe80:[^\\]]*|::ffff:[^\\]]*)\\]`,
+  // A name with no dot ("printer", "router") is looked up on the local network.
+  `^https?://[^/:?#.\\[]+\\.?${H}`,
+  // Public names that point to any address you put in them (192.168.1.1.nip.io) or to this computer.
+  `^https?://([^/:?#]+\\.)?(${WILDCARD_DNS.map((d) => d.replace(/\./g, '\\.')).join('|')})\\.?${H}`
 ];
 export const PRIVATE_RULES = PRIVATE_URL_RX.map((regexFilter, i) => ({
   id: 9001 + i,
@@ -282,12 +289,31 @@ async function readCitation(src) {
 // ---------- Wikipedia:Reliable sources/Perennial sources (WP:RSP) ----------
 // Parsed from the English Wikipedia list and cached for a week. Statuses: gr = generally reliable,
 // nc = no consensus, gu = generally unreliable, d = deprecated, b = blacklisted, m = mixed.
-const RSP_TTL = 7 * 86400e3;
+const RSP_TTL = 7 * 86400e3, RSP_RETRY = 3600e3;
 let rspMem = null;
+let rspLoading = null; // one download at a time, shared by every tab that asks
+let rspFailedAt = 0;
+// After a failed download, the last list that worked is used (however old) and no new download is tried for an
+// hour, so a change to the list's format or an outage doesn't make every article download it again.
 async function loadRSP() {
   if (rspMem && Date.now() - rspMem.t < RSP_TTL) return rspMem.data;
   const stored = (await chrome.storage.local.get('rsp')).rsp;
-  if (stored && Date.now() - stored.t < RSP_TTL && stored.v === 1) { rspMem = stored; return stored.data; }
+  const usable = stored && stored.v === 1 && stored.data ? stored : null;
+  if (usable && Date.now() - usable.t < RSP_TTL) { rspMem = usable; return usable.data; }
+  const failedAt = Math.max(rspFailedAt, (await chrome.storage.local.get('rspFailedAt')).rspFailedAt || 0);
+  if (Date.now() - failedAt < RSP_RETRY) {
+    if (usable) return usable.data;
+    throw new Error('Could not read the reliable sources list');
+  }
+  rspLoading ||= downloadRSP().catch((e) => {
+    rspFailedAt = Date.now();
+    chrome.storage.local.set({ rspFailedAt }).catch(() => {});
+    if (usable) return usable.data;
+    throw e;
+  }).finally(() => { rspLoading = null; });
+  return rspLoading;
+}
+async function downloadRSP() {
   const titles = Array.from({ length: 10 }, (_, i) => `Wikipedia:Reliable sources/Perennial sources/${i + 1}`).join('|');
   const j = await mw('https://en.wikipedia.org/w/api.php', { action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles });
   const domains = {};
@@ -496,16 +522,34 @@ async function prefetch(p) {
   }).catch(() => {});
   setTimeout(() => { for (const [key, e] of inflight) if (e === entry) inflight.delete(key); }, 60e3);
 }
-async function getCore(p) {
+// The network part of the last few analyses, for a minute: the page asks again once the reliable sources
+// list arrives (it changes only the page signals), and that second ask shouldn't download everything again.
+const coreMem = new Map(); // host|title|days|oldid -> { t, promise }
+function getCore(p) {
   const k = `${p.host}|${p.title}|${Number(p.recentDays ?? 7)}`;
-  const pre = inflight.get(k);
-  inflight.delete(k);
-  if (pre && !p.oldid && !p.force) {
-    const c = await pre.promise.catch(() => null);
-    // Use it only if it saw the same revision the page shows.
-    if (c && (!p.revid || String(c.revs[0].revid) === String(p.revid))) return c;
-  }
-  return fetchCore(p);
+  const memKey = `${k}|${p.oldid || ''}`;
+  const sameRev = (c) => c && (!p.revid || p.oldid || String(c.revs[0].revid) === String(p.revid));
+  const mem = coreMem.get(memKey);
+  const reuse = mem && !p.force && Date.now() - mem.t < 60e3;
+  const promise = (async () => {
+    if (reuse) {
+      const c = await mem.promise.catch(() => null);
+      if (sameRev(c)) return c;
+    }
+    const pre = inflight.get(k);
+    inflight.delete(k);
+    if (pre && !p.oldid && !p.force) {
+      const c = await pre.promise.catch(() => null);
+      // Use it only if it saw the same revision the page shows.
+      if (sameRev(c)) return c;
+    }
+    return fetchCore(p);
+  })();
+  coreMem.delete(memKey);
+  coreMem.set(memKey, { t: reuse ? mem.t : Date.now(), promise });
+  if (coreMem.size > 8) coreMem.delete(coreMem.keys().next().value);
+  promise.catch(() => { if (coreMem.get(memKey)?.promise === promise) coreMem.delete(memKey); });
+  return promise;
 }
 
 async function analyze(p) {

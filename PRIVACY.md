@@ -1,6 +1,6 @@
 # WikiCheck privacy policy
 
-Last updated: 11 December 2026
+Last updated: 13 December 2026
 
 WikiCheck is a browser extension that helps you judge the trustworthiness of Wikipedia articles.
 
@@ -17,7 +17,7 @@ All of these requests go straight from your browser to the site named, so, as wi
 - On-device AI model (optional, with source checks): the first time you check a citation, WikiCheck downloads a small open-source AI model that compares the meaning of sentences (all-MiniLM-L6-v2, about 23 MB, Apache 2.0) from Hugging Face (which sees your IP address for that download) and keeps it in the browser cache. The model then runs entirely on your computer. Article text, sentences and sources are never sent to Hugging Face or anywhere else.
 
 ## Protection for your home or office network
-Source checks download cited pages. So that a link can never send WikiCheck to a device on your own network (a router, printer or intranet page), WikiCheck sets browser rules (Chrome's declarativeNetRequest) that block its own requests to private, loopback and link-local addresses, including through redirects. The rules apply only to WikiCheck's own requests, never to pages you browse, and nothing is logged or sent anywhere.
+Source checks download cited pages. To keep a link from sending WikiCheck to a device on your own network (a router, printer or intranet page), WikiCheck sets browser rules (Chrome's declarativeNetRequest) that block its own requests to private, loopback and link-local addresses, to local names without a dot, and to public names made to point at such addresses (like nip.io), including through redirects. A website could still point its own name at a private address, which an extension can't detect, but WikiCheck never sends cookies, only reads pages, and keeps what it reads on your computer. The rules apply only to WikiCheck's own requests, never to pages you browse, and nothing is logged or sent anywhere.
 
 ## What it stores on your device
 - Your settings (mode, badge position, highlight options), in Chrome's sync storage. If you use Chrome Sync, Google copies these settings to your other devices; they contain nothing about what you read.
