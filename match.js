@@ -519,7 +519,7 @@ globalThis.WikiCheckMatch = (() => {
       if (!/^https?:$/.test(u.protocol)) continue;
       const h = u.hostname.replace(/^www\./, '');
       if (/wikipedia\.org$|wikimedia\.org$|wikidata\.org$/.test(h)) continue;
-      if (h === 'doi.org' || h === 'dx.doi.org') { doi = doi || decodeURIComponent(u.pathname.slice(1)); continue; }
+      if (h === 'doi.org' || h === 'dx.doi.org') { if (!doi) { try { doi = decodeURIComponent(u.pathname.slice(1)); } catch { doi = u.pathname.slice(1); } } continue; }
       const pm = u.href.match(/ncbi\.nlm\.nih\.gov\/pmc\/articles\/(PMC\d+)|europepmc\.org\/(?:abstract\/)?(?:article\/)?PMC\/?(PMC\d+)/i) || u.href.match(/pmc\.ncbi\.nlm\.nih\.gov\/articles\/(PMC\d+)/i);
       if (pm) { pmc = pmc || (pm[1] || pm[2]).toUpperCase(); continue; }
       if (ARCHIVE.test(h)) archived.push(u.href);

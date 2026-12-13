@@ -287,7 +287,11 @@ globalThis.WikiCheckVerify = (() => {
     }
     if (!c || !c.claim) { render(`<div class="res unk"><div class="v">Couldn't find the sentence</div>This citation isn't attached to regular article text.</div>`); return; }
     if (!results.has(sup)) render(`<div class="lbl">Sentence</div><div class="claim">“${esc(clip(c.claim, 320))}”</div><div class="meta"><span class="spin"></span>Reading the source…</div>`);
-    const r = await checkSup(sup);
+    let r;
+    try { r = await checkSup(sup); } catch (e) {
+      if (openSup === sup) render(`<div class="res unk"><div class="v">Check failed</div>Something went wrong reading this citation (${esc(String(e && e.message || e))}). That's not a sign the claim is wrong.</div>`);
+      return;
+    }
     if (openSup !== sup) return;
     if (r.error) { render(`<div class="res unk"><div class="v">Couldn't find the citation</div></div>`); return; }
     renderResult(r);
@@ -355,7 +359,8 @@ globalThis.WikiCheckVerify = (() => {
         while (queue.length && !stop) {
           const group = queue.shift();
           for (const s of group) {
-            const r = await checkSup(s);
+            // One citation that fails (an odd link, a matcher edge case) is marked "?" instead of stopping the run.
+            const r = await checkSup(s).catch((e) => ({ sup: s, v: { cls: 'unk', label: "Can't read: check failed" }, error: String(e && e.message || e) }));
             if (r.read && r.read.needPermission) { counts.needPermission = true; stop = true; break; }
             counts.done++;
             if (r.v) counts[r.v.cls]++;
@@ -365,8 +370,7 @@ globalThis.WikiCheckVerify = (() => {
           }
         }
       };
-      await Promise.all([worker(), worker(), worker(), worker()]);
-      running = null;
+      try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { running = null; }
       // stopped: you pressed Stop before every citation was checked, so the counts cover only part of the page.
       onProgress && onProgress({ ...counts, finished: true, stopped: stop && !counts.needPermission });
       return counts;

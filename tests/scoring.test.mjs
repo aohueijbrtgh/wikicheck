@@ -109,3 +109,19 @@ test('extractSegments: a cut of only punctuation is not marked', () => {
   ));
   assert.equal(segs.length, 0);
 });
+
+test('scanAddedText: ordinary edits are not flagged as graffiti', async () => {
+  const { scanAddedText } = await import('../scoring.js');
+  const row = (t) => `<tr><td class="diff-addedline diff-side-added"><div>${t}</div></td></tr>`;
+  for (const t of ['| population = 10000000', 'In 2020 its GDP was $1000000000.', 'See https://example.com/abc?id=xkcdbfhrtq',
+    '&lt;ref&gt;{{cite web|url=https://x.org/bcdfghjk|title=A}}&lt;/ref&gt;', 'Agencies: NASA ESA JAXA CNSA ISRO ROSCOSMOS CSA UKSA DLR CNES ASI KARI',
+    'Lol is a 2012 film.', 'The poop deck of the ship.', 'Intel XD bit'])
+    assert.deepEqual(scanAddedText(row(t)).flags, [], t);
+});
+
+test('scanAddedText: graffiti is still flagged', async () => {
+  const { scanAddedText } = await import('../scoring.js');
+  const row = (t) => `<tr><td class="diff-addedline diff-side-added"><div>${t}</div></td></tr>`;
+  for (const t of ['john is gay lol', 'THIS ARTICLE IS STUPID AND YOU ARE ALL IDIOTS', 'aaaaaaaaaaa', 'asdfghjkl qwrtzxcvbnm', 'he sucks!!!', 'my name is jake and i was here'])
+    assert.ok(scanAddedText(row(t)).flags.length, t);
+});
