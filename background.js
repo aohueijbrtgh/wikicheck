@@ -261,10 +261,13 @@ async function clearSaved() {
   await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('checks|')));
 }
 
+// Version of what the reader keeps from a page. Raising it makes saved sources be read again.
+// 2: drops code, settings and other articles' teasers from a page's embedded data (2.9.1).
+const READER = 2;
 async function readCitation(src) {
   const granted = await chrome.permissions.contains({ origins: ['<all_urls>'] });
   if (!granted) return { ok: false, needPermission: true, tried: [] };
-  const key = JSON.stringify([src.direct, src.archived, src.ids, src.doi, src.pmc]);
+  const key = JSON.stringify([READER, src.direct, src.archived, src.ids, src.doi, src.pmc]);
   const hit = await sourceGet(key);
   if (hit) return { ...hit, saved: true };
   await ensureOffscreen();
