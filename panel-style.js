@@ -13,7 +13,10 @@ globalThis.WIKICHECK_CSS = `
 /* When the badge runs out of room it wraps between chips, never inside one ("Many reverts" stays on one line). */
 .badge { flex-wrap: wrap; row-gap: 4px; }
 .badge > * { white-space: nowrap; }
-.badge:hover { border-color: var(--muted); }
+/* Each chip opens the panel, so the one under the pointer gets the hover ring, not the whole badge. */
+.badge > * { transition: box-shadow .12s; }
+.badge > :hover { box-shadow: inset 0 0 0 1px currentColor; }
+.chip:hover { box-shadow: inset 0 0 0 1px var(--muted); }
 .badge.loading { opacity: .7; }
 .badge.loading .chip b { animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
