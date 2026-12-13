@@ -389,7 +389,7 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   else if (suspicious.length) status = { level: 'bad', text: `Suspicious recent edit${suspicious.length > 1 ? 's' : ''} still live`, short: '⚠ Suspicious edit' };
   else if (latestIsRevert && now - Date.parse(latest.timestamp) < 3 * 86400e3) status = { level: 'warn', text: 'Vandalism was recently reverted', short: '↺ Recently reverted' };
   else if (editWar) status = { level: 'warn', text: 'Heavy revert activity this week', short: '⚔ Many reverts' };
-  else if (watchList.length) status = { level: 'warn', text: 'Recent edits worth a look (not yet reviewed)', short: '👀 Check recent edit' };
+  else if (watchList.length) status = { level: 'warn', text: 'Recent edits worth a look (not yet reviewed)', short: '✎ Check recent edit' };
   else if (tail.length) status = { level: 'ok', text: 'Recent edits look normal (not yet reviewed)' };
   else status = { level: 'ok', text: 'No unreviewed recent edits' };
 
