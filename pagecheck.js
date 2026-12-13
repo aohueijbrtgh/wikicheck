@@ -1,5 +1,6 @@
-// Spots a dead link that a site quietly sends to its front page or a section page instead of answering 404.
-// Pure function, so tests can run it; extract.js uses it in the offscreen page.
+// Checks on a downloaded page that say it isn't the cited article: a dead link that the site quietly sends to its
+// front page or a section page, and a cookie or consent wall shown instead of the article.
+// Pure functions, so tests can run them; extract.js uses them in the offscreen page.
 
 // Archive links carry the original address: web.archive.org/web/2019.../https://site/path -> https://site/path.
 function original(u) {
@@ -25,4 +26,16 @@ export function landedOnHomepage(requested, final) {
   if (host(a) !== host(b) || to.length >= from.length) return false;
   // A section page: the start of the cited path and nothing more.
   return to.every((s, i) => s.toLowerCase() === from[i].toLowerCase());
+}
+
+// Consent-wall wording. A real article may mention cookies or privacy once or twice; a wall is mostly this.
+const CONSENT = /\b(cookies?|consent|privacy (policy|settings|choices)|personal data|partners|vendors|legitimate interests?|accept all|reject all|manage (your )?(preferences|options|settings)|your choices|we and our|store and\/or access information|precise geolocation|ad(vertising)? (and content )?measurement|opt[ -]out)\b/gi;
+
+// True when a page's text is mostly a cookie or consent notice with little article text.
+// words: all words in the page text; prose: words in real sentences (see proseWords in extract.js).
+export function looksLikeCookieWall(text, prose) {
+  const words = (String(text).match(/\S+/g) || []).length;
+  if (!words || words > 1500) return false; // long enough to hold the article as well
+  const hits = (String(text).match(CONSENT) || []).length;
+  return hits >= 6 && hits / words >= 0.02 && (prose < 600 || hits / words >= 0.04);
 }

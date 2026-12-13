@@ -210,6 +210,7 @@ globalThis.WikiCheckVerify = (() => {
     if (/almost no readable text/i.test(w)) return 'cookie wall or JavaScript-only page';
     if (/blocks automated/i.test(w)) return 'site blocks downloads';
     if (/redirects to the site/i.test(w)) return 'link redirects to homepage';
+    if (/consent wall/i.test(w)) return 'cookie wall';
     if (/page gone/i.test(w)) return 'dead link';
     if (/too long/i.test(w)) return 'site too slow';
     if (/could not connect/i.test(w)) return 'site unreachable';

@@ -4,7 +4,7 @@
 // Runs in an extension page (offscreen document or the test page), never in Wikipedia's page.
 import * as pdfjs from './lib/pdf.min.mjs';
 import { keepEmbedded } from './embedded.js';
-import { landedOnHomepage } from './redirect.js';
+import { landedOnHomepage, looksLikeCookieWall } from './pagecheck.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.min.mjs');
 
@@ -77,6 +77,26 @@ function decode(buf, type) {
 
 // ---------- HTML ----------
 const PAYWALL = /(subscribe|subscription|sign in|log in|register) (now )?to (continue|read)|to continue reading|this (article|content) is (only )?(available|for) (to )?subscribers|already a subscriber|create a free account to/i;
+// Boxes of other stories ("Trending", "Most read", "Recommended", "More from"...) and lists that are mostly links.
+// Their headlines can match a sentence by chance, so they are dropped, but never a block holding the article itself.
+const OTHER_STORIES = ['trending', 'most-read', 'mostread', 'most-popular', 'mostpopular', 'popular', 'recommend', 'more-from', 'morefrom',
+  'read-more', 'readmore', 'read-next', 'readnext', 'up-next', 'related', 'newsletter', 'promo', 'outbrain', 'taboola', 'sidebar', 'rail']
+  .map((k) => `[class*="${k}" i], [id*="${k}" i]`).join(', ');
+function stripLists(doc) {
+  const total = (doc.body?.textContent.match(/\S+/g) || []).length || 1;
+  const words = (e) => (e.textContent.match(/\S+/g) || []).length;
+  const holdsArticle = (e) => e.matches('body, main, article, [role="main"]') || e.querySelector('article, main, [role="main"], [itemprop="articleBody"]') || words(e) > total * 0.4;
+  for (const e of [...doc.querySelectorAll(OTHER_STORIES)]) if (e.isConnected && !holdsArticle(e)) e.remove();
+  // Lists of links: three or more links whose text is most of the block's text.
+  for (const e of [...doc.querySelectorAll('ul, ol, div, section')]) {
+    if (!e.isConnected || holdsArticle(e)) continue;
+    const links = e.querySelectorAll('a');
+    if (links.length < 3) continue;
+    const linkWords = [...links].reduce((n, a) => n + words(a), 0);
+    if (linkWords >= words(e) * 0.7) e.remove();
+  }
+}
+
 export function htmlText(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const title = (doc.querySelector('meta[property="og:title"]')?.content || doc.title || '').trim();
@@ -108,6 +128,7 @@ export function htmlText(html) {
   doc.querySelectorAll('script, style, noscript, svg, template, iframe, form, nav, header, footer, aside, button, select, ' +
     '[role="navigation"], [role="banner"], [role="contentinfo"], [aria-hidden="true"], .cookie, .cookies, #cookie-banner, .advert, .ad, .related, .newsletter')
     .forEach((e) => e.remove());
+  stripLists(doc);
   doc.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, figcaption, dd, dt, br, div, section, article, tr, pre')
     .forEach((e) => e.append('\n'));
   const body = doc.body ? doc.body.textContent : '';
@@ -166,7 +187,10 @@ export async function readUrl(url) {
   const isHtml = /html|xml/.test(type) || /<html|<body|<p[\s>]/i.test(raw.slice(0, 20000));
   const h = isHtml ? htmlText(raw) : { text: raw, title: '' };
   const words = (h.text.match(/\S+/g) || []).length;
-  return { ok: true, url: res.url, kind: 'html', text: h.text, title: h.title, words, prose: proseWords(h.text), paywall: h.paywall };
+  const prose = proseWords(h.text);
+  // A cookie or consent notice instead of the article: treated like a dead link, so the archive is tried.
+  if (looksLikeCookieWall(h.text, prose)) return { ok: false, url: res.url, error: 'a cookie or consent wall instead of the article' };
+  return { ok: true, url: res.url, kind: 'html', text: h.text, title: h.title, words, prose, paywall: h.paywall };
 }
 
 // ---------- archives ----------
