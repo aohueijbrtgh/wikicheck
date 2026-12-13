@@ -32,6 +32,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `claimcheck.js` | Judges the whole sentence and its parts against all of its sources together. `FORMAT` versions the verdicts: bump it when a change can alter a verdict, or saved checks from older versions will be shown as if current. |
 | `extract.js` | Gets readable source text from HTML or PDF, a DOI's open-access text, the archive link, or Wayback. Runs in the offscreen page. |
 | `embedded.js` | Picks the article's own prose out of a page's embedded JSON (code, settings and other articles' teasers are left out). Used by `extract.js`. If you change what the reader keeps, raise `READER` in `background.js` so saved sources are read again. |
+| `pagecheck.js` | `landedOnHomepage` (a dead link the site sends to its front page or a section page) and `looksLikeCookieWall`. `extract.js` treats both like a 404, so the archive is tried. |
 | `offscreen.html/js` | Hidden page with a DOM parser and pdf.js. Hosts `extract.js` and `semantic.js`. |
 | `semantic.js` | On-device model (transformers.js plus ONNX wasm in `lib/`) used to rerank passages. |
 | `map.html/js` | Side-panel link map: a force graph of links out and links in. |
@@ -42,7 +43,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `util.js` | Shared helpers (HTML escaping etc.). |
 | `devreload.js` | Dev only. Opening `https://*.wikipedia.org/wiki/…#wikicheck-reload-<token>` reloads the unpacked extension. The token is in `background.js`. |
 | `lib/` | Vendored pdf.js, transformers.js and onnxruntime wasm, with their licenses. Don't edit. |
-| `tests/` | node:test suites: background (faked end to end), scoring, claimcheck, match, embedded, demo, manifest (every file the manifest names exists). Linted too. |
+| `tests/` | node:test suites: background (faked end to end), scoring, claimcheck, match, embedded, pagecheck, demo, manifest (every file the manifest names exists). Linted too. |
 | `tools/eval/` | Measures the source check on the WiCE dataset (`wice-eval.mjs`, `fetch-wice.sh`, results in `RESULTS.md`). Not shipped. |
 | `tools/reliability/` | Rebuilds the Reliability model: `collect.mjs` samples articles, `fit.mjs` fits it and writes `report.md` and `reliability-model.js`. Run by `.github/workflows/reliability.yml`. Not shipped. |
 | `tools/install-wikicheck.ps1` | Installs any version into the user's unpacked folder on Windows (see below). Not shipped. |

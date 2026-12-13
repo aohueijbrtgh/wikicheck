@@ -57,7 +57,7 @@ globalThis.WikiCheckClaim = (() => {
 
   // Version of the checker's verdicts. Saved checks are kept across WikiCheck updates while this stays the same.
   // Bump it whenever a change to match.js, claimcheck.js, extract.js or semantic.js can change a verdict or a mark.
-  const FORMAT = 4; // 2: dates checked against the source (2.7.2); 3: a missing date is reported once, not also as a missing year (2.7.3); 4: page code and other articles' teasers no longer read as source text (2.9.1)
+  const FORMAT = 5; // 2: dates checked against the source (2.7.2); 3: a missing date is reported once, not also as a missing year (2.7.3); 4: page code and other articles' teasers no longer read as source text (2.9.1); 5: homepage redirects and cookie walls are not judged, other-story boxes are dropped (2.9.2)
   // How many of the best word-matched passages the on-device model re-reads (the eval in tools/eval can change it).
   const TOPK = { n: 6 };
   // Scores one piece of text against one source: word match, then the sentence model on the best passages.
