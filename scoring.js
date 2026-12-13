@@ -536,18 +536,39 @@ const CELL = (cls) => new RegExp(`<td class="[^"]*\\b${cls}\\b[^"]*"[^>]*>([\\s\
 export function extractSegments(html) {
   const segs = [];
   const rows = html.split(/<tr\b/);
+  const squash = (x) => x.replace(/\s+/g, ''); // spaces dropped: a cut often leaves one space more or less
   for (const row of rows) {
     const addM = row.match(CELL('diff-addedline'));
     if (!addM) continue;
     const delM = row.match(CELL('diff-deletedline'));
     const add = cellRanges(addM[1], 'ins');
-    const del = delM ? cellRanges(delM[1], 'del') : null;
-    const delTexts = del ? del.ranges.map(([x, y]) => del.text.slice(x, y)) : [];
+    const del = delM && /<del\b/.test(delM[1]) ? cellRanges(delM[1], 'del') : null;
+    // A changed line with no <ins> only lost text: nothing in it is new.
+    if (del && !/<ins\b/.test(addM[1])) add.ranges = [];
+    // Text the edit cut without putting anything in its place: the words on either side now meet in the new line.
+    // Those become "removed" segments (an empty text with the cut words), and the rest pair up with the added text.
+    const delTexts = [];
+    if (del) {
+      const newPlain = squash(add.text);
+      let cut = 0; // characters of earlier deletions, so offsets count in the old line without them
+      const kept = del.ranges.reduce((t, [x, y], i) => t + del.text.slice(i ? del.ranges[i - 1][1] : 0, x), '') + del.text.slice(del.ranges.length ? del.ranges[del.ranges.length - 1][1] : 0);
+      for (const [x, y] of del.ranges) {
+        const removed = del.text.slice(x, y);
+        const at = x - cut;
+        cut += y - x;
+        const before = kept.slice(Math.max(0, at - 30), at);
+        const after = kept.slice(at, at + 30);
+        const joined = squash(before.slice(-20) + after.slice(0, 20));
+        const pure = removed.replace(/[^\p{L}\p{N}]/gu, '').length >= 2 && joined.length >= 10 && newPlain.includes(joined);
+        if (pure) segs.push({ text: '', removed: removed.length > 300 ? removed.slice(0, 300) + '…' : removed, old: null, before, after });
+        else delTexts.push(removed);
+      }
+    }
     add.ranges.forEach(([a, b], i) => {
       const seg = add.text.slice(a, b);
       if (seg.replace(/[^\p{L}\p{N}]/gu, '').length < 2) return;
       let old = null;
-      if (del) {
+      if (delTexts.length) {
         if (delTexts.length === add.ranges.length) old = delTexts[i];
         else if (add.ranges.length === 1) old = delTexts.join(' … ');
         else if (i < delTexts.length) old = delTexts[i];
