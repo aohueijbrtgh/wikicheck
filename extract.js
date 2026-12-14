@@ -29,9 +29,11 @@ export function isPrivateHost(h) {
   const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
   if (m) {
     const [a, b] = [+m[1], +m[2]];
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
   }
-  if (h.includes(':')) return h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80') || h.startsWith('::ffff:') || h.startsWith('::127.');
+  // IPv6: anything under ::/96 (loopback, unspecified, IPv4-mapped and IPv4-compatible), unique-local fc00::/7,
+  // link-local fe80::/10 and NAT64 64:ff9b::, which can lead back to IPv4 addresses on your network.
+  if (h.includes(':')) return h.startsWith('::') || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith('64:ff9b:');
   return false;
 }
 
@@ -215,8 +217,9 @@ async function openAlex(doi) {
   let abstract = '';
   if (j.abstract_inverted_index) {
     const words = [];
-    for (const [w, pos] of Object.entries(j.abstract_inverted_index)) for (const p of pos) words[p] = w;
-    abstract = words.join(' ');
+    // Positions are word numbers; a huge one (a malformed answer) would make a giant sparse array, so it is skipped.
+    for (const [w, pos] of Object.entries(j.abstract_inverted_index)) for (const p of Array.isArray(pos) ? pos : []) if (Number.isInteger(p) && p >= 0 && p < 20000) words[p] = w;
+    abstract = words.filter(Boolean).join(' ');
   }
   const oa = j.best_oa_location || {};
   return { title: j.title || '', abstract, oaUrls: [oa.pdf_url, oa.landing_page_url, j.open_access?.oa_url].filter(Boolean) };

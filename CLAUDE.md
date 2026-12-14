@@ -22,7 +22,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `wikiapi.js` | `mwFetch`: one MediaWiki API call (JSON, 12 s timeout), shared by the background and the map. |
 | `scoring.js` | Pure scoring functions, no network: `computeScores` (Accuracy and Reliability 0 to 100), `exposureStats`, vandalism heuristics (`scanAddedText`, `segmentLooksBad`). Accuracy's weights are set by hand; Reliability's come from `reliability-model.js`. |
 | `reliability-model.js` | Generated weights of the Reliability model (by `tools/reliability/fit.mjs`). Don't edit by hand. |
-| `content.js` | Badge next to the title and the details panel (in a shadow root, styled by `panel-style.js`, plus `content.css`). Wires up everything else. |
+| `content.js` | Badge next to the title and the details panel (in a closed shadow root, styled by `panel-style.js`, plus `content.css`). Wires up everything else. Controls that change settings or fetch data only answer real clicks (`isTrusted`). |
 | `domsignals.js` | Counts words, refs, inline tags, banners and cited paragraphs for the Accuracy score. |
 | `highlight.js` | Marks suspicious and recent edits and editor-tagged claims in the article (CSS Highlight API). |
 | `sources.js` | Matches citations against WP:RSP (the perennial sources list) to flag unreliable sites. |
@@ -33,8 +33,8 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `extract.js` | Gets readable source text from HTML or PDF, a DOI's open-access text, the archive link, or Wayback. Runs in the offscreen page. |
 | `embedded.js` | Picks the article's own prose out of a page's embedded JSON (code, settings and other articles' teasers are left out). Used by `extract.js`. If you change what the reader keeps, raise `READER` in `background.js` so saved sources are read again. |
 | `pagecheck.js` | `landedOnHomepage` (a dead link the site sends to its front page or a section page) and `looksLikeCookieWall`. `extract.js` treats both like a 404, so the archive is tried. Also `LOCAL_SUFFIXES` and `WILDCARD_DNS`, the name lists the private network guard uses in both `extract.js` and `background.js`. |
-| `offscreen.html/js` | Hidden page with a DOM parser and pdf.js. Hosts `extract.js` and `semantic.js`. |
-| `semantic.js` | On-device model (transformers.js plus ONNX wasm in `lib/`) used to rerank passages. |
+| `offscreen.html/js` | Hidden page with a DOM parser and pdf.js. Hosts `extract.js` and `semantic.js`. Takes work from the background worker only. |
+| `semantic.js` | On-device model (transformers.js plus ONNX wasm in `lib/`) used to rerank passages. Pinned to one Hugging Face commit; each file is checked against its SHA-256 before use. To update the model, change `REVISION` and `FILES` together (and the revision in `tools/eval/wice-eval.mjs`). |
 | `map.html/js` | Side-panel link map: a force graph of links out and links in. |
 | `popup.html/js` | Toolbar popup: settings, storage used, and "Forget saved checks". |
 | `grant.html/js` | Tab that asks for the optional `<all_urls>` permission needed for source checks. |

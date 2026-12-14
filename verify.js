@@ -118,7 +118,7 @@ globalThis.WikiCheckVerify = (() => {
     el.id = 'wikicheck-verify';
     el.setAttribute('translate', 'no');
     el.classList.add('notranslate');
-    root = el.attachShadow({ mode: 'open' });
+    root = el.attachShadow({ mode: 'closed' }); // the page can't read the card (it shows the source text)
     root.innerHTML = `<style>${VCSS}</style><button class="pill" title="Check whether the cited source contains this claim">✓ check</button><div class="card" role="dialog" aria-label="Does the source back this up?" aria-live="polite" tabindex="-1"></div>`;
     pill = root.querySelector('.pill');
     card = root.querySelector('.card');
@@ -455,5 +455,5 @@ globalThis.WikiCheckVerify = (() => {
   }
 
   init();
-  return { open, resume, checkAll, stopAll, summary, restore, LIMIT, marks: () => Object.fromEntries(marks), set onMarks(f) { onMarks = f; }, isRunning: () => !!running, isStopping: () => !!(running && running.stopping), total: () => allSups().filter((s) => M.refItem(s)).length };
+  return { cardRoot: () => root, open, resume, checkAll, stopAll, summary, restore, LIMIT, marks: () => Object.fromEntries(marks), set onMarks(f) { onMarks = f; }, isRunning: () => !!running, isStopping: () => !!(running && running.stopping), total: () => allSups().filter((s) => M.refItem(s)).length };
 })();

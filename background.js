@@ -30,9 +30,9 @@ let liftwingBaseIdx = 0;
 const H = '([:/?#]|$)';
 const PRIVATE_URL_RX = [
   `^https?://(localhost|[^/:?#]+\\.(${LOCAL_SUFFIXES.map((d) => d.replace(/\./g, '\\.')).join('|')}))\\.?${H}`,
-  `^https?://(127|10|0)\\.[0-9]+\\.[0-9]+\\.[0-9]+${H}`,
-  `^https?://(192\\.168|169\\.254|172\\.(1[6-9]|2[0-9]|3[01])|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\\.[0-9]+\\.[0-9]+${H}`,
-  `^https?://\\[(::1?|f[cd][0-9a-f]*:[^\\]]*|fe80:[^\\]]*|::ffff:[^\\]]*)\\]`,
+  `^https?://(127|10|0|22[4-9]|2[3-5][0-9])\\.[0-9]+\\.[0-9]+\\.[0-9]+${H}`,
+  `^https?://(192\\.168|169\\.254|198\\.1[89]|172\\.(1[6-9]|2[0-9]|3[01])|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\\.[0-9]+\\.[0-9]+${H}`,
+  `^https?://\\[(::[^\\]]*|f[cd][0-9a-f]*:[^\\]]*|fe[89ab][0-9a-f]*:[^\\]]*|64:ff9b:[^\\]]*)\\]`,
   // A name with no dot ("printer", "router") is looked up on the local network.
   `^https?://[^/:?#.\\[]+\\.?${H}`,
   // Public names that point to any address you put in them (192.168.1.1.nip.io) or to this computer.
@@ -340,7 +340,7 @@ async function loadRSP() {
 async function downloadRSP() {
   const titles = Array.from({ length: 10 }, (_, i) => `Wikipedia:Reliable sources/Perennial sources/${i + 1}`).join('|');
   const j = await mw('https://en.wikipedia.org/w/api.php', { action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles });
-  const domains = {};
+  const domains = Object.create(null); // no inherited keys: "__proto__" or "constructor" in the list is just a name
   const paths = [];
   for (const pg of j?.query?.pages || []) {
     const w = pg.revisions?.[0]?.slots?.main?.content || '';
@@ -355,7 +355,7 @@ async function downloadRSP() {
         if (!d || d.includes('=')) continue;
         const entry = { s: status, n: name, id };
         if (d.includes('/')) paths.push([d, entry]);
-        else if (!domains[d]) domains[d] = entry;
+        else if (!Object.hasOwn(domains, d)) domains[d] = entry;
       }
     }
   }

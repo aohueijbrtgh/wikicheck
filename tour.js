@@ -1,8 +1,9 @@
 // WikiCheck tour: a step-by-step walk through the demo article (demo.html). Each step points a bubble at one
 // feature that the real page scripts drew on the page. Starts on its own when the page opens.
 (() => {
-  const wc = () => document.getElementById('wikicheck-host')?.shadowRoot || null;
-  const verifyCard = () => document.getElementById('wikicheck-verify')?.shadowRoot?.querySelector('.card') || null;
+  // WikiCheck's parts are closed to page scripts; the demo page shares the extension's script world, so it asks them.
+  const wc = () => globalThis.WikiCheckPanel?.root() || null;
+  const verifyCard = () => globalThis.WikiCheckVerify?.cardRoot()?.querySelector('.card') || null;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function setPanel(open) {
