@@ -361,7 +361,14 @@ async function downloadRSP() {
   }
   if (Object.keys(domains).length < 100) throw new Error('Could not read the reliable sources list');
   rspMem = { t: Date.now(), v: 1, data: { domains, paths } };
-  chrome.storage.local.set({ rsp: rspMem });
+  chrome.storage.local.set({ rsp: rspMem }).catch(async () => {
+    // Storage is full (saved checks share its 10 MB): drop the older half of the saved checks and try once more,
+    // so the list isn't downloaded again every time the browser restarts.
+    const all = await chrome.storage.local.get(null);
+    const saved = Object.entries(all).filter(([k]) => k.startsWith('checks|')).sort((a, b) => b[1].t - a[1].t);
+    await chrome.storage.local.remove(saved.slice(Math.floor(saved.length / 2)).map(([k]) => k));
+    chrome.storage.local.set({ rsp: rspMem }).catch(() => {});
+  });
   return rspMem.data;
 }
 
