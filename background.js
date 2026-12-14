@@ -8,6 +8,8 @@ const UA = `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension;
 let requestCount = 0; // reported with each analysis (approximate when two articles load at the same time)
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const memCache = new Map();
+const hlJobs = new Map(); // analysis key -> promise of the full result, while its highlight diffs download
+const grantWaiters = new Set(); // tabs waiting for source checks to be allowed
 
 // Lift Wing endpoints. api.wikimedia.org is being migrated during 2026, so we try a list
 // of routes and remember which one worked.
@@ -108,6 +110,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
     return true;
   }
+  if (msg && msg.type === 'highlights') {
+    loadHighlights(msg.payload)
+      .then((h) => sendResponse({ ok: true, highlightEdits: h }))
+      .catch((e) => sendResponse({ ok: false, error: String(e && e.message || e) }));
+    return true;
+  }
   if (msg && msg.type === 'rsp') {
     loadRSP()
       .then((r) => sendResponse({ ok: true, rsp: r }))
@@ -148,11 +156,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg && msg.type === 'grantSources') {
+    if (sender.tab?.id != null) grantWaiters.add(sender.tab.id);
+    chrome.storage.session.set({ grantWaiters: [...grantWaiters] }).catch(() => {});
     chrome.tabs.create({ url: chrome.runtime.getURL('grant.html') });
     sendResponse({ ok: true });
     return false;
   }
   return false;
+});
+
+// Tabs that asked for source checks to be allowed (grantWaiters, at the top). Once they are, each one is told, so
+// the check it was starting carries on by itself, and the last one is brought back to the front.
+chrome.permissions?.onAdded?.addListener(async (p) => {
+  if (!(p.origins || []).includes('<all_urls>')) return;
+  const saved = (await chrome.storage.session.get('grantWaiters').catch(() => ({}))).grantWaiters || [];
+  const tabs = [...new Set([...grantWaiters, ...saved])];
+  grantWaiters.clear();
+  chrome.storage.session.remove('grantWaiters').catch(() => {});
+  for (const id of tabs) chrome.tabs.sendMessage(id, { type: 'sourcesGranted' }).catch(() => {});
+  if (tabs.length) chrome.tabs.update(tabs[tabs.length - 1], { active: true }).catch(() => {});
 });
 
 // ---------- Talk page activity ----------
@@ -405,7 +427,13 @@ async function fetchCore(p) {
   if (!page || page.missing || page.invalid) throw new Error('Page not found');
   if (page.ns !== 0) throw new Error('Not an article');
   const allRevs = page.revisions || [];
-  const revs = allRevs.slice(0, 50); // detailed checks use the newest 50; exposure history uses all 200
+  // Pending changes: readers who aren't logged in see the last accepted version (p.stable), not the newest edit.
+  // The newer edits are listed as pending; everything else is worked out for the version on screen.
+  let shownIdx = p.stable ? allRevs.findIndex((r) => String(r.revid) === String(p.stable)) : 0;
+  if (shownIdx < 0) shownIdx = 0;
+  const pendingRevs = allRevs.slice(0, shownIdx);
+  const shownRevs = allRevs.slice(shownIdx);
+  const revs = shownRevs.slice(0, 50); // detailed checks use the newest 50; exposure history uses all 200
   if (!revs.length) throw new Error('No revisions');
   // Article quality needs only the revision id, so it starts now, alongside the editor lookup.
   const evalRevId = p.oldid ? Number(p.oldid) : revs[0].revid;
@@ -419,7 +447,7 @@ async function fetchCore(p) {
   // (at most 150 names), so the bot check below sees their groups.
   const named = (r) => !r.anon && !r.temp && r.user && !isTempName(r.user);
   const inWindow = (r) => recentDays > 0 && Date.now() - Date.parse(r.timestamp) < recentDays * 86400e3;
-  const names = [...new Set([...revs.filter(named), ...(p.oldid ? [] : allRevs.slice(50).filter((r) => named(r) && inWindow(r)))].map((r) => r.user))].slice(0, 150);
+  const names = [...new Set([...revs.filter(named), ...(p.oldid ? [] : shownRevs.slice(50).filter((r) => named(r) && inWindow(r)))].map((r) => r.user))].slice(0, 150);
   const users = {};
   await Promise.all(Array.from({ length: Math.ceil(names.length / 50) }, (_, i) => names.slice(i * 50, i * 50 + 50)).map(async (group) => {
     const u = await mw(api, { action: 'query', list: 'users', ususers: group.join('|'), usprop: 'editcount|groups|registration' }).catch(() => null);
@@ -436,7 +464,8 @@ async function fetchCore(p) {
   // 3. The "unreviewed tail": newest edits not yet followed by an edit from a trusted editor.
   const now = Date.now();
   const tail = [];
-  for (const r of revs) {
+  // An accepted version has been reviewed, so nothing before it is an unreviewed tail.
+  if (!pendingRevs.length) for (const r of revs) {
     if (r._trusted) break;
     if (now - Date.parse(r.timestamp) > 30 * 86400e3) break;
     tail.push(r);
@@ -447,6 +476,7 @@ async function fetchCore(p) {
   const toScore = new Map();
   toScore.set(revs[0].revid, revs[0]);
   for (const r of tail) toScore.set(r.revid, r);
+  for (const r of pendingRevs.slice(0, 5)) toScore.set(r.revid, r);
 
   // 4. Lift Wing revert risk for the latest edit + unreviewed tail; article quality; diff scans.
   const rrJobs = [...toScore.values()].map(async (r) => {
@@ -457,7 +487,9 @@ async function fetchCore(p) {
   const REVERTS = ['mw-rollback', 'mw-undo', 'mw-manual-revert'];
   // Looks through all 200 fetched revisions (not just the newest 50), so a busy article still
   // shows the whole window. Capped at HL_MAX diffs, fetched a few at a time.
-  const eligible = p.oldid ? [] : allRevs.filter((r) => {
+  // A disambiguation page isn't scored, so its edits are neither scanned nor highlighted.
+  const disambig = page.pageprops?.disambiguation != null;
+  const eligible = p.oldid || disambig ? [] : shownRevs.filter((r) => {
     if (!r.parentid) return false;
     if ((r.tags || []).some((t) => t === 'mw-reverted' || REVERTS.includes(t))) return false;
     if ((users[r.user]?.groups || []).includes('bot') || /bot$/i.test(r.user || '')) return false;
@@ -478,7 +510,7 @@ async function fetchCore(p) {
     }
     hlEdits.push(last === r ? r : { ...r, parentid: last.parentid, _merged: true });
   }
-  const diffSet = new Set([...tail.filter((r) => r.parentid), ...hlEdits]);
+  const diffSet = new Set([...(disambig ? [] : tail.filter((r) => r.parentid)), ...hlEdits]);
   const diffQueue = [...diffSet];
   const diffOne = async (r) => {
     const c = await mw(api, { action: 'compare', fromrev: String(r.parentid), torev: String(r.revid), prop: 'diff|size' }).catch(() => null);
@@ -497,13 +529,22 @@ async function fetchCore(p) {
       }
     }
   };
+  // Six diffs at a time, the unreviewed tail first: the scores need only those, so they are shown before the
+  // rest (used only for highlights) arrive.
+  const done = new Map();
   const diffJobs = Array.from({ length: 6 }, async () => {
-    while (diffQueue.length) await diffOne(diffQueue.shift());
+    while (diffQueue.length) {
+      const r = diffQueue.shift();
+      try { await diffOne(r); } catch { /* a diff that can't be read just isn't highlighted */ } finally { done.get(r)?.(); }
+    }
     tDiffs = Math.max(tDiffs, Date.now() - t0);
   });
-  const [aq] = await Promise.all([aqJob, ...rrJobs, ...diffJobs]);
-  const steps = { tQ, tU, tAQ, tDiffs, tAll: Date.now() - t0, pre: !!p.pre };
-  return { page, revs, allRevs, tail, aq, eligible, hlEdits, diffSet, now, t0, r0, steps };
+  const tailDone = Promise.all(tail.filter((r) => diffSet.has(r)).map((r) => new Promise((res) => done.set(r, res))));
+  const allDiffs = Promise.all(diffJobs).then(() => true);
+  const [aq] = await Promise.all([aqJob, ...rrJobs, tailDone]);
+  const steps = { tQ, tU, tAQ, tAll: Date.now() - t0, pre: !!p.pre };
+  allDiffs.then(() => { steps.tDiffs = tDiffs; });
+  return { page, revs, allRevs, shownRevs, pendingRevs, stable: p.stable || null, tail, aq, eligible, hlEdits, diffSet, allDiffs, now, t0, r0, steps };
 }
 
 const inflight = new Map(); // host|title|days -> { t, promise } started by a prefetch
@@ -524,11 +565,13 @@ async function prefetch(p) {
 }
 // The network part of the last few analyses, for a minute: the page asks again once the reliable sources
 // list arrives (it changes only the page signals), and that second ask shouldn't download everything again.
-const coreMem = new Map(); // host|title|days|oldid -> { t, promise }
+const coreMem = new Map(); // host|title|days|oldid|stable -> { t, promise }
 function getCore(p) {
   const k = `${p.host}|${p.title}|${Number(p.recentDays ?? 7)}`;
-  const memKey = `${k}|${p.oldid || ''}`;
-  const sameRev = (c) => c && (!p.revid || p.oldid || String(c.revs[0].revid) === String(p.revid));
+  const memKey = `${k}|${p.oldid || ''}|${p.stable || ''}`;
+  // The same version on screen: the newest edit matches, and so does the accepted version on a pending-changes page.
+  const sameRev = (c) => c && String(c.stable || '') === String(p.stable || '') &&
+    (!p.revid || p.oldid || String(c.allRevs[0].revid) === String(p.revid));
   const mem = coreMem.get(memKey);
   const reuse = mem && !p.force && Date.now() - mem.t < 60e3;
   const promise = (async () => {
@@ -556,14 +599,13 @@ async function analyze(p) {
   const recentDays = Number(p.recentDays ?? 7);
   // The page's revision id is part of the key, so a new edit always gets a fresh analysis.
   // The page signals (refs, tags, sources) are in it too, since Accuracy is computed from them.
-  const key = `a|${p.host}|${p.title}|${p.oldid || p.revid || 'cur'}|${recentDays}|${hashStr(JSON.stringify(p.dom || {}))}`;
+  const key = `a|${p.host}|${p.title}|${p.oldid || p.revid || 'cur'}|${p.stable || ''}|${recentDays}|${hashStr(JSON.stringify(p.dom || {}))}`;
   if (!p.force) {
     const hit = await cacheGet(key, CACHE_TTL_MS);
     if (hit) return { ...hit, cached: true };
   }
 
-
-  const { page, revs, allRevs, tail, aq, eligible, hlEdits, diffSet, now, t0, r0, steps } = await getCore(p);
+  const { page, revs, allRevs, shownRevs, pendingRevs, tail, aq, eligible, hlEdits, diffSet, allDiffs, now, t0, r0, steps } = await getCore(p);
 
   const result = computeScores({
     page,
@@ -579,13 +621,25 @@ async function analyze(p) {
   result.liftwingAvailable = revs[0]._rr != null || aq != null;
   result.windowEdits = eligible.length;
   // Edits in the window that aren't highlighted (bots, reverted edits and their reverts), so the panel doesn't say "no edits".
-  result.windowSkipped = p.oldid || recentDays <= 0 ? 0 : allRevs.filter((r) => now - Date.parse(r.timestamp) < recentDays * 86400e3).length - eligible.length;
+  result.windowSkipped = p.oldid || recentDays <= 0 ? 0 : shownRevs.filter((r) => now - Date.parse(r.timestamp) < recentDays * 86400e3).length - eligible.length;
   result.windowCapped = eligible.length > HL_MAX;
   // 200 revisions may not reach back the whole window on very busy articles.
   const oldest = allRevs[allRevs.length - 1];
-  result.windowShort = !p.oldid && recentDays > 0 && allRevs.length >= 200 && oldest && now - Date.parse(oldest.timestamp) < recentDays * 86400e3;
+  result.windowShort = !p.oldid && recentDays > 0 && allRevs.length >= 200 && shownRevs.length > 1 && oldest && now - Date.parse(oldest.timestamp) < recentDays * 86400e3;
+  // Newer edits that wait for review on a pending-changes page, which readers who aren't logged in don't see.
+  if (pendingRevs.length) {
+    const risks = pendingRevs.map((r) => r._rr).filter((x) => x != null);
+    result.pending = {
+      count: pendingRevs.length,
+      maxRisk: risks.length ? Math.max(...risks) : null,
+      url: `https://${p.host}/w/index.php?diff=cur&oldid=${revs[0].revid}`
+    };
+    const n = pendingRevs.length;
+    const risky = result.pending.maxRisk != null && result.pending.maxRisk >= 0.75;
+    result.notes.unshift(`${n} newer edit${n === 1 ? ' is' : 's are'} waiting for review. Readers who aren't logged in see this accepted version, so the scores and highlights are for it${risky ? `. The riskiest pending edit has a revert risk of ${Math.round(result.pending.maxRisk * 100)}%` : ''}.`);
+  }
   const flagged = new Map(result.recentEdits.map((e) => [e.revid, e]));
-  result.highlightEdits = hlEdits.map((r) => {
+  const highlights = () => hlEdits.map((r) => {
     const e = flagged.get(r.revid);
     const editSus = !!(e && (e.suspicious || e.watch));
     return {
@@ -597,10 +651,26 @@ async function analyze(p) {
       segments: (r._segments || []).map((sg) => ({ ...sg, kind: editSus || segmentLooksBad(sg.text) ? 'sus' : 'recent' }))
     };
   }).filter((h) => h.segments.length);
-  result.perf = { ms: Date.now() - t0, requests: requestCount - r0, diffs: diffSet.size, ...steps };
-  cacheSet(key, result);
-  cacheSet(`seen|${p.host}|${p.title}|${recentDays}`, 1);
-  return result;
+  const finish = () => {
+    const full = { ...result, highlightEdits: highlights(), perf: { ms: Date.now() - t0, requests: requestCount - r0, diffs: diffSet.size, ...steps } };
+    cacheSet(key, full);
+    cacheSet(`seen|${p.host}|${p.title}|${recentDays}`, 1);
+    return full;
+  };
+  // The scores go back as soon as they are ready. If diffs for the highlights are still downloading, the page
+  // asks for them with a "highlights" message, which waits here.
+  const ready = await Promise.race([allDiffs, new Promise((r) => setTimeout(() => r(false), 0))]);
+  if (ready || p.waitHighlights) { await allDiffs; return finish(); }
+  const job = allDiffs.then(finish);
+  hlJobs.set(key, job);
+  job.catch(() => {}).finally(() => setTimeout(() => { if (hlJobs.get(key) === job) hlJobs.delete(key); }, 60e3));
+  return { ...result, highlightEdits: [], hlPending: true, hlKey: key, perf: { ms: Date.now() - t0, requests: requestCount - r0, diffs: diffSet.size, ...steps } };
+}
+// Highlights for an analysis whose scores were sent early. If the worker slept in between, it starts again.
+async function loadHighlights(p) {
+  const job = p.hlKey && hlJobs.get(p.hlKey);
+  const full = job ? await job : await analyze({ ...p, waitHighlights: true });
+  return full.highlightEdits;
 }
 
 // Short, stable string hash (FNV-1a) for cache keys.

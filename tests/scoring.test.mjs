@@ -133,3 +133,15 @@ test('one grade rule: the grade most WikiProjects give, the higher one on a tie'
   assert.equal(gradeOf({ a: { class: '' }, b: { class: 'Unknown' } }), null);
   assert.equal(gradeOf(undefined), null);
 });
+
+test('a recent revert is called vandalism only when it undid an anonymous edit', () => {
+  const revs = (anon) => [
+    { revid: 3, parentid: 2, user: 'Reviewer', timestamp: hoursAgo(2), tags: ['mw-undo'], _trusted: true },
+    { revid: 2, parentid: 1, user: anon ? '~2026-1-1' : 'Bob', anon, timestamp: hoursAgo(3), tags: ['mw-reverted'] },
+    ...revsEvery(20, 24)
+  ];
+  const s = (anon) => score({ dom: {}, revs: revs(anon) }).status;
+  assert.equal(s(true).text, 'Vandalism was recently reverted');
+  assert.equal(s(false).text, 'An edit was recently reverted');
+  assert.equal(s(false).short, '↺ Recently reverted');
+});

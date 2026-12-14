@@ -50,6 +50,7 @@ globalThis.WikiCheckVerify = (() => {
   const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 
   let root, pill, card, hoverSup = null, openSup = null, pillTimer = null, hideTimer = null;
+  let pendingGrant = null; // the citation whose card asked for permission, checked again once it is granted
 
 
   // ---------- reading sources (one download per citation, shared by every [n] that cites it) ----------
@@ -115,17 +116,26 @@ globalThis.WikiCheckVerify = (() => {
     if (root) return;
     const el = document.createElement('div');
     el.id = 'wikicheck-verify';
+    el.setAttribute('translate', 'no');
+    el.classList.add('notranslate');
     root = el.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${VCSS}</style><button class="pill" title="Check whether the cited source contains this claim">✓ check</button><div class="card"></div>`;
+    root.innerHTML = `<style>${VCSS}</style><button class="pill" title="Check whether the cited source contains this claim">✓ check</button><div class="card" role="dialog" aria-label="Does the source back this up?" aria-live="polite" tabindex="-1"></div>`;
     pill = root.querySelector('.pill');
     card = root.querySelector('.card');
     pill.addEventListener('mouseenter', () => clearTimeout(hideTimer));
     pill.addEventListener('mouseleave', () => schedulePillHide());
     // Buttons that download sources answer only real clicks, not a script on the Wikipedia page pressing them.
-    pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (hoverSup && e.isTrusted) open(hoverSup); });
+    pill.addEventListener('focus', () => clearTimeout(hideTimer));
+    // e.detail is 0 for a press of Enter or Space: then the card takes the focus, so it is read out.
+    pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (hoverSup && e.isTrusted) open(hoverSup, e.detail === 0); });
     card.addEventListener('click', (e) => e.stopPropagation());
     document.addEventListener('click', (e) => { if (openSup && !el.contains(e.target)) close(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openSup) close(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !openSup) return;
+      const back = root.activeElement ? openSup.querySelector('a') : null;
+      close();
+      back?.focus(); // keyboard users return to the citation they checked
+    });
     window.addEventListener('scroll', () => { pill.style.display = 'none'; if (openSup) place(openSup); }, { passive: true });
     document.body.appendChild(el);
   }
@@ -153,6 +163,7 @@ globalThis.WikiCheckVerify = (() => {
   }
   function close() {
     openSup = null;
+    pendingGrant = null;
     if (card) card.style.display = 'none';
     if (globalThis.CSS && CSS.highlights) CSS.highlights.delete('wc-claim');
   }
@@ -224,7 +235,7 @@ globalThis.WikiCheckVerify = (() => {
     if (read.needPermission) {
       render(`${claimHtml}<div class="res unk"><div class="v">One-time setup</div>To read cited sources, WikiCheck needs Chrome's permission to download pages from other sites. It only does this when you ask it to check.</div>
         <button class="btn">Enable source checks</button>`);
-      card.querySelector('.btn').onclick = (e) => { if (e.isTrusted) chrome.runtime.sendMessage({ type: 'grantSources' }); };
+      card.querySelector('.btn').onclick = (e) => { if (e.isTrusted) { pendingGrant = openSup; chrome.runtime.sendMessage({ type: 'grantSources' }); } };
       return;
     }
     if (!r.j && r.cites && r.cites.length > 1) {
@@ -274,12 +285,18 @@ globalThis.WikiCheckVerify = (() => {
       <div class="meta">${m.ai ? 'Judges the general statement, not exact wording: word matching plus a small AI model that runs on your computer (the text never leaves it). A match is not proof, so read the passage to be sure.' : 'Text matching only: a match is not proof, and a source that says it in other words can look like a miss. Read the passage to be sure.'}</div>`);
   }
 
-  async function open(sup) {
+  function resume() {
+    const sup = pendingGrant;
+    pendingGrant = null;
+    if (sup && openSup === sup) open(sup);
+  }
+  async function open(sup, focusCard = false) {
     ensureUI();
     root.host.classList.toggle('dark', isDark());
     pill.style.display = 'none';
     openSup = sup;
     card.style.display = 'block';
+    if (focusCard) card.focus({ preventScroll: true });
     const c = M.claimFor(sup);
     if (c && c.range && globalThis.CSS && CSS.highlights && globalThis.Highlight) {
       const h = new Highlight(c.range);
@@ -318,11 +335,15 @@ globalThis.WikiCheckVerify = (() => {
     if (!b || !b.classList.contains('wc-vb')) {
       b = document.createElement('span');
       b.className = 'wc-vb';
+      b.setAttribute('role', 'button');
+      b.tabIndex = 0;
       b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (e.isTrusted) open(sup); });
+      b.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.isTrusted) { e.preventDefault(); open(sup, true); } });
       sup.after(b);
     }
     b.className = `wc-vb wc-vb-${mk.cls}`;
     b.textContent = SYMBOL[mk.cls];
+    b.setAttribute('aria-label', `${TITLE[mk.cls]}. Show details`);
     b.title = mk.cls === 'unk' ? `${mk.label}. Not counted as wrong. Click for details.` : `${TITLE[mk.cls]}${mk.score != null ? ` (match ${mk.score}%)` : ''}. Click for details.`;
   }
   // Puts back saved marks. Citations whose sentence has changed since are left unmarked.
@@ -395,6 +416,28 @@ globalThis.WikiCheckVerify = (() => {
       clearTimeout(pillTimer);
       pillTimer = setTimeout(() => showPill(sup), 200);
     });
+    // Keyboard users: tabbing to a citation shows the "✓ check" button next to it (Tab again to reach it).
+    content.addEventListener('focusin', (e) => {
+      const sup = e.target.closest && e.target.closest('sup.reference');
+      if (!sup || !checkable(sup)) return;
+      showPill(sup);
+      if (!pill.dataset.kb) {
+        pill.dataset.kb = '1';
+        pill.addEventListener('blur', () => schedulePillHide());
+      }
+      // The pill sits outside the article in the tab order, so move it right after the citation's link.
+      const a = sup.querySelector('a');
+      if (a && !a.dataset.wcTab) {
+        a.dataset.wcTab = '1';
+        a.addEventListener('keydown', (k) => {
+          if (k.key === 'Tab' && !k.shiftKey && pill.style.display === 'block' && hoverSup === sup) { k.preventDefault(); pill.focus(); }
+        });
+      }
+    });
+    content.addEventListener('focusout', (e) => {
+      const sup = e.target.closest && e.target.closest('sup.reference');
+      if (sup && pill && root.activeElement !== pill) schedulePillHide();
+    });
     content.addEventListener('mouseout', (e) => {
       const sup = e.target.closest && e.target.closest('sup.reference');
       if (!sup) return;
@@ -404,5 +447,5 @@ globalThis.WikiCheckVerify = (() => {
   }
 
   init();
-  return { open, checkAll, stopAll, summary, restore, LIMIT, marks: () => Object.fromEntries(marks), set onMarks(f) { onMarks = f; }, isRunning: () => !!running, isStopping: () => !!(running && running.stopping), total: () => allSups().filter((s) => M.refItem(s)).length };
+  return { open, resume, checkAll, stopAll, summary, restore, LIMIT, marks: () => Object.fromEntries(marks), set onMarks(f) { onMarks = f; }, isRunning: () => !!running, isStopping: () => !!(running && running.stopping), total: () => allSups().filter((s) => M.refItem(s)).length };
 })();
