@@ -20,7 +20,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 |---|---|
 | `background.js` | Service worker (ES module). Fetches page info, revisions and Lift Wing data, calls `computeScores`, caches results. Message types: analyze, prefetch, history, talk, rsp, readCitation, rerank, grantSources, clearSaved, openMap, devReload (dev only). |
 | `wikiapi.js` | `mwFetch`: one MediaWiki API call (JSON, 12 s timeout), shared by the background and the map. |
-| `scoring.js` | Pure scoring functions, no network: `computeScores` (Accuracy and Reliability 0 to 100), `exposureStats`, vandalism heuristics (`scanAddedText`, `segmentLooksBad`). Accuracy's weights are set by hand; Reliability's come from `reliability-model.js`. |
+| `scoring.js` | Pure scoring functions, no network: `computeScores` (Accuracy and Reliability 0 to 100), `exposureStats`, vandalism heuristics (`scanAddedText`, `segmentLooksBad`). Accuracy's weights are set by hand; Reliability's come from `reliability-model.js`. Its patterns read text anyone can edit, so keep them free of backtracking (`tests/scoring.test.mjs` times them on hostile input). |
 | `reliability-model.js` | Generated weights of the Reliability model (by `tools/reliability/fit.mjs`). Don't edit by hand. |
 | `content.js` | Badge next to the title and the details panel (in a closed shadow root, styled by `panel-style.js`, plus `content.css`). Wires up everything else. Controls that change settings or fetch data only answer real clicks (`isTrusted`). |
 | `domsignals.js` | Counts words, refs, inline tags, banners and cited paragraphs for the Accuracy score. |

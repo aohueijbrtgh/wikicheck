@@ -42,3 +42,9 @@ test('nothing shares the title: nothing is kept', () => {
 test('without a usable title, prose strings are kept but code still is not', () => {
   assert.deepEqual(keepEmbedded([P1, STRINGS[5], P1], ''), [P1]);
 });
+
+test('a page can\'t stall the reader with a long run of half-open tags', () => {
+  const t0 = performance.now();
+  for (const s of ['<a'.repeat(30000), '<ref'.repeat(20000) + '.', 'let ' + 'a'.repeat(60000)]) looksLikeProse(s);
+  assert.ok(performance.now() - t0 < 500);
+});

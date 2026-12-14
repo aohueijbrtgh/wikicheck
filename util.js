@@ -33,5 +33,11 @@ globalThis.WikiCheckUtil = (() => {
     const entries = Object.entries(counts).sort((a, b) => b[1] - a[1] || CLASS_SCORE[b[0]] - CLASS_SCORE[a[0]]);
     return entries.length ? entries[0][0] : null;
   };
-  return { esc, clip, isDark, ago, decode, DEFAULTS, CLASS_SCORE, gradeOf };
+  // The Wikipedia site the article is on. WikiCheck's demo page (demo.html) is not on Wikipedia, so it names one; only
+  // an extension page can do that, so nothing on a real page (such as an element with id="WikiCheckDemo") can.
+  const siteHost = () => {
+    const demo = location.protocol === 'chrome-extension:' && globalThis.WikiCheckDemo?.HOST;
+    return typeof demo === 'string' ? demo : location.hostname;
+  };
+  return { esc, clip, isDark, ago, decode, siteHost, DEFAULTS, CLASS_SCORE, gradeOf };
 })();

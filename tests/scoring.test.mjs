@@ -126,6 +126,33 @@ test('scanAddedText: graffiti is still flagged', async () => {
     assert.ok(scanAddedText(row(t)).flags.length, t);
 });
 
+test('reading a diff takes time in proportion to its size, whatever the edit says', async () => {
+  const { scanAddedText, wikiToPlain } = await import('../scoring.js');
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const row = (t) => `<tr><td class="diff-addedline diff-side-added"><div><ins class="diffchange">${esc(t)}</ins></div></td></tr>`;
+  // Each of these took seconds to minutes with the old patterns, which backtracked.
+  const hostile = {
+    equals: '='.repeat(40000) + 'a',
+    links: '[[File:' + '[['.repeat(20000),
+    pipes: '[[' + 'a|'.repeat(20000),
+    refs: '<ref'.repeat(10000),
+    tags: '<a'.repeat(20000),
+    external: '[//' + 'x '.repeat(20000),
+    consonants: 'b'.repeat(40000) + 'a',
+    cells: '<td class="' + 'diff-addedline '.repeat(5000)
+  };
+  for (const [name, t] of Object.entries(hostile)) {
+    const html = name === 'cells' ? t : row(t);
+    const t0 = performance.now();
+    extractSegments(html);
+    scanAddedText(html);
+    wikiToPlain(t);
+    assert.ok(performance.now() - t0 < 500, `${name} took ${Math.round(performance.now() - t0)} ms`);
+  }
+  // A diff bigger than the cap is read in part, not refused.
+  assert.ok(scanAddedText(row('word '.repeat(300000))).addedChars > 100000);
+});
+
 test('one grade rule: the grade most WikiProjects give, the higher one on a tie', () => {
   const { gradeOf } = globalThis.WikiCheckUtil;
   assert.equal(gradeOf({ a: { class: 'B' }, b: { class: 'B' }, c: { class: 'GA' } }), 'b');

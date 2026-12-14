@@ -9,13 +9,27 @@ on:
   release:
     types: [published]
 
-# The build runs with read-only access and never sees a token that can write: npm packages run during the
-# build, and only the publish job, which runs no npm code, can create the release.
+# Three jobs on separate machines. Only the test job installs npm packages (eslint and its dependencies), so
+# nothing from npm can touch the zip: the build job runs build.sh with node and zip alone. Both have read-only
+# access; only the publish job, which runs no npm code either, can create the release.
 permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Test
+        run: npm ci --no-audit --no-fund && npm run lint && npm test
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -31,8 +45,6 @@ jobs:
           v="v$(node -p "require('./manifest.json').version")"
           if [ -n "$REL_TAG" ] && [ "$REL_TAG" != "$v" ]; then echo "manifest.json says $v but the release is $REL_TAG"; exit 1; fi
           echo "$v" > dist-tag.txt
-      - name: Test
-        run: npm ci --no-audit --no-fund && npm run lint && npm test
       - name: Build
         run: sh build.sh --release && mv dist-tag.txt dist/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

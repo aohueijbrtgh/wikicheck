@@ -63,11 +63,20 @@ async function tf() {
 }
 
 let embedP = null;
+// After a failed load, the same error is given for a while instead of trying again for every citation: a file that
+// keeps failing its checksum would otherwise be downloaded again and again (the model file alone is 23 MB).
+const RETRY_AFTER = 10 * 60e3;
+let lastFailure = null;
 async function embedder() {
+  if (lastFailure && Date.now() - lastFailure.at < RETRY_AFTER) throw lastFailure.error;
   if (!embedP) {
     failure = null;
     embedP = tf().then((m) => m.pipeline('feature-extraction', EMBED, { dtype: 'q8', revision: REVISION }))
-      .catch((e) => { embedP = null; throw failure || e; });
+      .catch((e) => {
+        embedP = null;
+        lastFailure = { at: Date.now(), error: failure || e };
+        throw lastFailure.error;
+      });
   }
   return embedP;
 }

@@ -80,23 +80,52 @@ const SELF_RE = /\b(is my (bf|gf|boyfriend|girlfriend|bestie|friend)|was here|i 
 const SHOUT_WORDS = /\b(THE|AND|IS|ARE|YOU|THIS|THAT|WAS|HE|SHE|IT|MY|HIS|HER|NOT|SUCKS|LOVE|HATE)\b/g;
 
 // Diff HTML to plain text (decodeEntities is defined further down, with the highlight helpers).
-const decode = (s) => decodeEntities(s.replace(/<[^>]+>/g, ''));
+const decode = (s) => decodeEntities(s.replace(/<[^<>]+>/g, ''));
 
 // Text a reader would see: refs, templates, link targets and bare URLs are dropped, so numbers in infoboxes,
 // archive ids and URLs don't look like keyboard mashing or repeated characters.
 const readable = (t) => t.split('\n').map((line) => wikiToPlain(line)).join('\n').replace(/(?:https?:)?\/\/\S+/g, ' ');
 
-function cells(html, cls) {
+// Diffs bigger than this are only read in part (a whole new article is far smaller), so one huge edit can't hold up
+// the background worker.
+export const MAX_DIFF_HTML = 1_000_000;
+
+// The first MAX_DIFF_HTML characters, not cutting a tag in half, with the open cell closed so its text still counts.
+function capDiff(html) {
+  if (html.length <= MAX_DIFF_HTML) return html;
+  let cut = html.slice(0, MAX_DIFF_HTML);
+  if (cut.lastIndexOf('<') > cut.lastIndexOf('>')) cut = cut.slice(0, cut.lastIndexOf('<'));
+  return cut + '</ins></del></div></td></tr>';
+}
+
+// The inner HTML of each <td class="… cls …">…</td> in a diff table. Split by hand rather than matched with one
+// pattern: a lazy "anything up to </td>" would rescan the rest of the text from every <td that has no end.
+function tdCells(html, cls) {
   const out = [];
-  const re = new RegExp(`<td class="[^"]*\\b${cls}\\b[^"]*"[^>]*>([\\s\\S]*?)</td>`, 'g');
-  let m;
-  while ((m = re.exec(html))) {
-    const inner = m[1];
-    const tag = cls === 'diff-addedline' ? 'ins' : 'del';
-    const marks = [...inner.matchAll(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'g'))].map((x) => x[1]);
-    out.push(decode(marks.length ? marks.join(' ') : inner));
+  for (const part of html.split('<td').slice(1)) {
+    const m = /^ class="([^"<>]*)"[^<>]*>/.exec(part);
+    const end = part.indexOf('</td>');
+    if (m && end >= m[0].length && m[1].split(/\s+/).includes(cls)) out.push(part.slice(m[0].length, end));
   }
-  return out.join('\n');
+  return out;
+}
+
+// The text inside each <tag>…</tag>, found the same way.
+function marked(inner, tag) {
+  const out = [];
+  for (const part of inner.split(`<${tag}`).slice(1)) {
+    const open = /^(?:\s[^<>]*)?>/.exec(part);
+    const end = part.indexOf(`</${tag}>`);
+    if (open && end >= open[0].length) out.push(part.slice(open[0].length, end));
+  }
+  return out;
+}
+
+function cells(html, cls) {
+  return tdCells(html, cls).map((inner) => {
+    const marks = marked(inner, cls === 'diff-addedline' ? 'ins' : 'del');
+    return decode(marks.length ? marks.join(' ') : inner);
+  }).join('\n');
 }
 
 function countBad(t) {
@@ -104,6 +133,7 @@ function countBad(t) {
 }
 
 export function scanAddedText(html) {
+  html = capDiff(html);
   const addedRaw = cells(html, 'diff-addedline');
   const added = readable(addedRaw);
   const removed = readable(cells(html, 'diff-deletedline'));
@@ -115,7 +145,9 @@ export function scanAddedText(html) {
   if (letters.length >= 40 && caps.length / letters.length > 0.6 && (added.match(SHOUT_WORDS) || []).length >= 2) flags.push('lots of ALL CAPS');
   if (/(\p{L})\1{6,}/u.test(added)) flags.push('repeated characters');
   if (/!{3,}|\?{3,}/.test(addedRaw.replace(/(?:https?:)?\/\/\S+/g, ' '))) flags.push('excessive punctuation');
-  if (/\b[bcdfghjklmnpqrstvwxz]{7,}\b/i.test(added)) flags.push('keyboard mashing');
+  // Word by word (a word of 7 or more letters with no vowel): one pattern over the whole text would backtrack on a
+  // long run of consonants.
+  if ((added.match(/\w{7,}/g) || []).some((w) => /^[bcdfghjklmnpqrstvwxz]+$/i.test(w))) flags.push('keyboard mashing');
   return { flags, addedChars: added.length, removedChars: removed.length, severity: Math.min(1, flags.length * 0.35 + Math.max(0, bad) * 0.15) };
 }
 
@@ -483,33 +515,51 @@ function decodeEntities(s) {
     .replace(/&nbsp;|&#160;/g, ' ').replace(/&ndash;/g, '–').replace(/&mdash;/g, '—').replace(/&amp;/g, '&');
 }
 
+// Every pattern here takes time in proportion to the text: anyone can put any text in an edit, and a pattern that
+// backtracks (a run of "[[" with no "]]", "<ref" with no ">") would freeze the background worker for minutes.
+// Character classes stop at the next opening bracket, and headings are counted rather than matched.
+// tests/scoring.test.mjs times them on hostile input.
 export function wikiToPlain(s) {
   s = s.replace(/<!--[\s\S]*?(-->|$)/g, keepMarks);
-  s = s.replace(/<ref[^>]*\/>/gi, keepMarks).replace(/<ref[^>]*>[\s\S]*?(<\/ref>|$)/gi, keepMarks);
+  s = s.replace(/<ref[^<>]*\/>/gi, keepMarks).replace(/<ref[^<>]*>[\s\S]*?(<\/ref>|$)/gi, keepMarks);
   for (let i = 0; i < 6; i++) s = s.replace(/\{\{[^{}]*\}\}/g, keepMarks);
   s = s.replace(/\{\{[\s\S]*$/g, keepMarks).replace(/^[\s\S]*?\}\}/g, keepMarks);
-  s = s.replace(/\[\[(?:File|Image|Category|Datei|Bild|Kategorie|Fichier|Archivo):[^\]]*(?:\[\[[^\]]*\]\][^\]]*)*\]\]/gi, keepMarks);
-  s = s.replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, (a, x, y) => keepMarks(x) + y);
-  s = s.replace(/\[\[([^\]]*)\]\]/g, '$1');
-  s = s.replace(/\[(?:https?:)?\/\/[^\s\]]+\s([^\]]*)\]/g, '$1').replace(/\[(?:https?:)?\/\/[^\]]*\]/g, keepMarks);
+  s = s.replace(/\[\[(?:File|Image|Category|Datei|Bild|Kategorie|Fichier|Archivo):[^[\]]*(?:\[\[[^[\]]*\]\][^[\]]*)*\]\]/gi, keepMarks);
+  // Inner links first, so a link inside a caption ("[[a [[b]] c]]") still comes out as text.
+  for (let i = 0; i < 2; i++) {
+    s = s.replace(/\[\[([^[\]|]*)\|([^[\]]*)\]\]/g, (a, x, y) => keepMarks(x) + y);
+    s = s.replace(/\[\[([^[\]]*)\]\]/g, '$1');
+  }
+  s = s.replace(/\[(?:https?:)?\/\/[^\s[\]]+\s([^[\]]*)\]/g, '$1').replace(/\[(?:https?:)?\/\/[^[\]]*\]/g, keepMarks);
   s = s.replace(/'{2,5}/g, '');
-  s = s.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '');
-  s = s.replace(/^\s*(=+)\s*(.*?)\s*\1\s*$/, '$2');
+  s = s.replace(/<br\s*\/?>/gi, ' ').replace(/<[^<>]+>/g, '');
+  s = stripHeading(s);
   s = s.replace(/^[\u0001\u0002]*[*#:;]+/, (x) => keepMarks(x));
-  s = s.replace(/^([\u0001\u0002]*)\s*[|!]\s*[\w\s-]+=\s*/, '$1'); // template/infobox parameter
+  s = s.replace(/^([\u0001\u0002]*)\s*[|!][\w\s-]*=\s*/, '$1'); // template/infobox parameter
   s = s.replace(/^([\u0001\u0002]*)\s*(\{\||\|\}|\|-|\||!)/, '$1');
   s = s.replace(/\|\||!!/g, ' ');
   s = s.replace(/__[A-Z]+__/g, '');
   return decodeEntities(s);
 }
 
+// "== Heading ==" -> "Heading": the same number of = on both ends, counted instead of matched with a backreference.
+function stripHeading(s) {
+  const t = s.trim();
+  let a = 0, b = 0;
+  while (t[a] === '=') a++;
+  while (b < t.length - a && t[t.length - 1 - b] === '=') b++;
+  if (a === t.length) return a > 1 ? '='.repeat(a % 2) : s; // only = signs: a heading marker with nothing in it
+  const n = Math.min(a, b);
+  return n && t.length > 2 * n ? t.slice(n, t.length - n).trim() : s;
+}
+
 // Plain text of one diff cell plus the [start, end) ranges that were marked (ins/del).
 function cellRanges(inner, tag) {
   const has = new RegExp(`<${tag}\\b`).test(inner);
   inner = has
-    ? inner.replace(new RegExp(`<${tag}[^>]*>`, 'g'), S_OPEN).replace(new RegExp(`</${tag}>`, 'g'), S_CLOSE)
+    ? inner.replace(new RegExp(`<${tag}[^<>]*>`, 'g'), S_OPEN).replace(new RegExp(`</${tag}>`, 'g'), S_CLOSE)
     : S_OPEN + inner + S_CLOSE;
-  inner = decodeEntities(inner.replace(/<[^>]+>/g, ''));
+  inner = decodeEntities(inner.replace(/<[^<>]+>/g, ''));
   const plain = wikiToPlain(inner);
   let text = '';
   let open = null;
@@ -536,20 +586,18 @@ function cellRanges(inner, tag) {
   return { text, ranges: out.filter(([x, y]) => y > x) };
 }
 
-const CELL = (cls) => new RegExp(`<td class="[^"]*\\b${cls}\\b[^"]*"[^>]*>([\\s\\S]*?)</td>`);
-
 export function extractSegments(html) {
   const segs = [];
-  const rows = html.split(/<tr\b/);
+  const rows = capDiff(html).split(/<tr\b/);
   const squash = (x) => x.replace(/\s+/g, ''); // spaces dropped: a cut often leaves one space more or less
   for (const row of rows) {
-    const addM = row.match(CELL('diff-addedline'));
-    if (!addM) continue;
-    const delM = row.match(CELL('diff-deletedline'));
-    const add = cellRanges(addM[1], 'ins');
-    const del = delM && /<del\b/.test(delM[1]) ? cellRanges(delM[1], 'del') : null;
+    const [addCell] = tdCells(row, 'diff-addedline');
+    if (addCell == null) continue;
+    const [delCell] = tdCells(row, 'diff-deletedline');
+    const add = cellRanges(addCell, 'ins');
+    const del = delCell != null && /<del\b/.test(delCell) ? cellRanges(delCell, 'del') : null;
     // A changed line with no <ins> only lost text: nothing in it is new.
-    if (del && !/<ins\b/.test(addM[1])) add.ranges = [];
+    if (del && !/<ins\b/.test(addCell)) add.ranges = [];
     // Text the edit cut without putting anything in its place: the words on either side now meet in the new line.
     // Those become "removed" segments (an empty text with the cut words), and the rest pair up with the added text.
     const delTexts = [];
