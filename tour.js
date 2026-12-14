@@ -30,6 +30,7 @@
     { title: 'Possible vandalism', text: 'Text added by that edit is highlighted in red. Hover a highlight to see who changed it and when; Alt+click opens the change itself.', before: plain, target: () => document.querySelector('mark.wc-sus') },
     { title: 'Recent edits', text: 'Yellow marks text changed in the last 7 days (you can change the time window in the toolbar popup).', before: plain, target: () => document.querySelector('mark.wc-recent') },
     { title: 'Tagged by editors', text: 'Orange marks claims that Wikipedia editors tagged [citation needed], [dubious] and the like.', before: plain, target: () => document.querySelector('mark.wc-flag') },
+    { title: 'Jump between highlights', text: 'In the panel, click a color to jump to the next highlight of that kind. ◀ ▶ step back and forth, and so do n and Shift+N on the keyboard. The panel stays on screen while you go.', before: () => { closeCard(); setPanel(true); }, target: () => wc()?.querySelector('.keys'), side: ['right', 'left', 'below', 'above'] },
     { title: 'Unreliable sources', text: 'This sentence cites a site that Wikipedia\'s list of perennial sources rates unreliable or deprecated (here, a made-up one), so it\'s shown in red and counted on the badge.', before: plain, target: () => document.querySelector('sup.wc-badsrc')?.closest('p') },
     { title: 'Talk page debates', text: 'Arguments about facts or sources on the article\'s talk page in the last 30 days. Click the chip to see them, with links.', before: plain, target: () => wc()?.querySelector('.dispchip:not([hidden])') },
     { title: 'Old sources', text: 'In Research mode, a section whose sources are all old gets a note at its heading. That\'s fine for history, less so for science, medicine or news.', before: plain, target: () => document.querySelector('.wc-age-chip') },
@@ -79,6 +80,8 @@
 
   function place() {
     const vw = innerWidth, vh = innerHeight, w = bub.offsetWidth, h = bub.offsetHeight, gap = 14, m = 8;
+    // The panel redraws itself when late data arrives, which replaces a target inside it: look it up again.
+    if (target && !target.isConnected && STEPS[at]?.target) target = STEPS[at].target();
     const r = target && target.isConnected ? target.getBoundingClientRect() : null;
     if (!r || (!r.width && !r.height)) {
       ring.style.display = 'none';
