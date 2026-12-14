@@ -27,13 +27,20 @@
   // Quick check: scores, suspected vandalism, recent edits and unreliable sources.
   // Research: adds source types, source age, and every dispute tag and talk page thread.
   const quick = () => settings.mode !== 'research';
-  const revid = (() => {
-    for (const sc of document.head.querySelectorAll('script:not([src])')) { // MediaWiki's page config is inline in <head>
-      const m = sc.textContent.match(/"wgCurRevisionId":(\d+)/);
+  // MediaWiki's page config is inline in <head>.
+  const pageConfig = (name) => {
+    for (const sc of document.head.querySelectorAll('script:not([src])')) {
+      const m = sc.textContent.match(new RegExp(`"${name}":(\\d+)`));
       if (m) return m[1];
     }
     return null;
-  })();
+  };
+  const revid = pageConfig('wgCurRevisionId');
+  // On a pending-changes page, readers who aren't logged in see the last accepted version, not the newest edit.
+  const shownRev = pageConfig('wgRevisionId');
+  const stable = !oldid && shownRev && revid && shownRev !== revid ? shownRev : null;
+  // Chrome's Translate rewrites the article text, which then no longer matches the edits or the cited sources.
+  const translated = () => /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className);
   let lastCheck = null;
   let hlCounts = { sus: 0, recent: 0, flag: 0, src: 0 };
   let domCache = null;
@@ -46,8 +53,9 @@
 
   function applyHighlights() {
     if (!lastResult) return;
-    hlCounts = WikiCheckHL.apply(contentRoot(), lastResult, { enabled: settings.highlights, flagged: settings.flagged, recent: true });
-    hlCounts.src = WikiCheckSources.mark(contentRoot(), settings.highlights ? srcResult : null, WikiCheckHL.registerMeta, { sentences: true });
+    const on = settings.highlights && !translated();
+    hlCounts = WikiCheckHL.apply(contentRoot(), lastResult, { enabled: on, flagged: settings.flagged, recent: true });
+    hlCounts.src = WikiCheckSources.mark(contentRoot(), on ? srcResult : null, WikiCheckHL.registerMeta, { sentences: true });
     applyResearch();
     refreshPanel();
   }
@@ -145,9 +153,11 @@
   // ---------- UI ----------
   const host = document.createElement('span');
   host.id = 'wikicheck-host';
+  host.setAttribute('translate', 'no'); // keep Chrome's Translate out of WikiCheck's own text
+  host.classList.add('notranslate');
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `<style>${globalThis.WIKICHECK_CSS}</style>
-    <button class="badge loading" part="badge" title="WikiCheck: click for details">
+    <button class="badge loading" part="badge" title="WikiCheck: click for details" aria-expanded="false" aria-controls="wc-panel">
       <span class="chip"><span class="dot"></span><span class="lbl">Accuracy</span><b class="acc">…</b></span>
       <span class="chip"><span class="dot"></span><span class="lbl">Reliability</span><b class="rel">…</b></span>
       <span class="relchip" hidden></span>
@@ -158,10 +168,30 @@
     </button>
     <button class="mapbtn modebtn" title="Switch between Quick check and Research"></button>
     <button class="mapbtn" title="Open the link map in Chrome's side panel">🗺 Map</button>
-    <div class="panel" hidden></div>`;
+    <div class="panel" id="wc-panel" role="region" aria-label="WikiCheck details" hidden></div>
+    <div class="sr" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></div>`;
   const badge = shadow.querySelector('.badge');
   const panel = shadow.querySelector('.panel');
   function refreshPanel() { if (!panel.hidden) renderPanel(); }
+  const announce = (text) => { shadow.querySelector('.sr').textContent = text; };
+  // Opens or closes the panel. An open panel is pinned where it is on screen (unless the badge itself is pinned to
+  // the corner), so jumping to a highlight, which scrolls the article, doesn't carry the panel away with it.
+  function showPanel(open) {
+    panel.hidden = !open;
+    badge.setAttribute('aria-expanded', String(open));
+    if (open) pinPanel();
+  }
+  function pinPanel() {
+    const fixedHost = settings.position === 'corner' || !document.querySelector('#firstHeading');
+    panel.classList.toggle('pinned', !fixedHost);
+    if (fixedHost) { panel.style.top = panel.style.left = panel.style.maxHeight = ''; return; }
+    const b = host.getBoundingClientRect();
+    const top = Math.max(8, Math.min(b.bottom + 6, innerHeight - 240));
+    panel.style.top = `${top}px`;
+    panel.style.left = `${Math.max(8, Math.min(b.left, innerWidth - 400))}px`;
+    panel.style.maxHeight = `${Math.max(200, Math.min(innerHeight * 0.7, innerHeight - top - 12))}px`;
+  }
+  window.addEventListener('resize', () => { if (!panel.hidden) pinPanel(); });
 
   function place() {
     host.classList.toggle('dark', isDark());
@@ -183,7 +213,7 @@
     const fromDisputes = path.includes(badge.querySelector('.dispchip'));
     // The edit alert ("Suspicious edit", "Check recent edit"…) jumps to the list of recent edits.
     const fromAlert = path.includes(badge.querySelector('.alert')) && !!lastResult;
-    panel.hidden = fromDisputes || fromAlert ? false : !panel.hidden;
+    showPanel(fromDisputes || fromAlert ? true : panel.hidden);
     if (!panel.hidden) {
       panel.scrollTop = 0; // a newly opened panel starts at the top
       renderPanel();
@@ -217,8 +247,43 @@
     e.stopPropagation();
     chrome.runtime.sendMessage({ type: 'openMap' });
   });
-  document.addEventListener('click', (e) => { if (!e.composedPath().includes(host)) panel.hidden = true; });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') panel.hidden = true; });
+  let jumpKind = null; // the kind of highlight being stepped through, and where you are: { at, of }
+  let jumpPos = null;
+  // A click on the article closes the panel, except on a highlight (you may be stepping through them).
+  document.addEventListener('click', (e) => { if (!e.composedPath().includes(host) && !e.target.closest?.('mark.wc-hl')) showPanel(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !panel.hidden) {
+      const inside = shadow.activeElement && panel.contains(shadow.activeElement);
+      showPanel(false);
+      if (inside) badge.focus(); // keyboard users land back on the badge
+      return;
+    }
+    // n / Shift+N step through the highlights of the kind last picked in the panel.
+    if ((e.key === 'n' || e.key === 'N') && jumpKind && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const t = e.composedPath()[0];
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      jump(jumpKind, e.shiftKey ? -1 : 1);
+    }
+  });
+  function jump(kind, dir) {
+    jumpKind = kind;
+    jumpPos = WikiCheckHL.next(kind, dir);
+    const j = panel.querySelector('.jump');
+    if (j) j.outerHTML = jumpBar();
+    wireJump();
+  }
+  const KIND_NAME = { sus: 'possibly vandalized', recent: 'recently edited', flag: 'tagged by editors', src: 'unreliable source' };
+  function jumpBar() {
+    if (!jumpKind || !jumpPos) return '<div class="jump" style="display:none"></div>';
+    return `<div class="jump"><button class="jp" aria-label="Previous">◀</button><span class="small">${jumpPos.at} of ${jumpPos.of} ${KIND_NAME[jumpKind]}</span><button class="jn" aria-label="Next">▶</button>
+      <span class="muted small">or press n / Shift+N</span></div>`;
+  }
+  function wireJump() {
+    const j = panel.querySelector('.jump');
+    if (!j) return;
+    j.querySelector('.jp')?.addEventListener('click', () => jump(jumpKind, -1));
+    j.querySelector('.jn')?.addEventListener('click', () => jump(jumpKind, 1));
+  }
 
   const tone = (s) => (s >= 75 ? 'good' : s >= 50 ? 'mid' : 'bad');
   // One-line hover help for the two scores (badge chips and panel boxes).
@@ -320,7 +385,11 @@
   function renderPanel() {
     const open = new Map([...panel.querySelectorAll('details')].map((d) => [sectionKey(d), d.open]));
     const top = panel.scrollTop;
+    // Keeps keyboard focus on the same control when the panel is redrawn.
+    const f = shadow.activeElement && panel.contains(shadow.activeElement) ? shadow.activeElement : null;
+    const fSel = f && (f.dataset.kind ? `[data-kind="${f.dataset.kind}"]` : f.dataset.mode ? `[data-mode="${f.dataset.mode}"]` : f.classList[0] ? `.${f.classList[0]}` : null);
     drawPanel();
+    if (fSel) panel.querySelector(fSel)?.focus({ preventScroll: true });
     for (const d of panel.querySelectorAll('details')) {
       const k = sectionKey(d);
       if (open.has(k) && d.open !== open.get(k)) d.open = open.get(k);
@@ -368,6 +437,8 @@
       </div>
       ${r.reliabilityNote ? `<p class="note">🛡 Reliability: ${esc(r.reliabilityNote)}</p>` : ''}
       ${r.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('')}
+      ${r.pending ? `<p class="small"><a href="${esc(r.pending.url)}" target="_blank">See the pending edit${r.pending.count === 1 ? '' : 's'}</a></p>` : ''}
+      ${translated() ? '<p class="note">Chrome has translated this page, so highlights and source checks are off: they need the original text. Show the original to use them.</p>' : ''}
       <div class="legend">
         <label class="toggle"><input type="checkbox" class="hl-toggle" ${settings.highlights ? 'checked' : ''}> Highlight text in the article</label>
         <div class="keys">
@@ -379,9 +450,11 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
         ${settings.highlights && !hlCounts.sus && !hlCounts.recent && !hlCounts.flag ? `<div class="note">Nothing to highlight here. ${oldid ? 'You are viewing an old revision, so recent edits are not highlighted.' : r.windowEdits ? `${r.windowEdits} recent edit${r.windowEdits > 1 ? 's' : ''} only changed references, links or formatting, which can't be shown in the text.` : r.windowSkipped > 0 ? `No edits by people to show from the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}: the ${r.windowSkipped} edit${r.windowSkipped > 1 ? 's' : ''} in that time ${r.windowSkipped > 1 ? 'were bot edits, reverts or reverted edits' : 'was a bot edit, a revert or a reverted edit'}, which aren't highlighted.` : settings.recentDays > 0 ? `No edits in the last ${settings.recentDays === 1 ? '24 hours' : settings.recentDays + ' days'}. You can widen the window in the toolbar popup.` : 'Highlighting of recent edits is off. Turn it on in the toolbar popup.'}</div>` : ''}
         ${r.windowCapped ? `<div class="muted small">This article had ${r.windowEdits} edits in the window; the newest 60 are highlighted.</div>` : ''}
         ${r.windowShort ? `<div class="muted small">This article is so busy that its last 200 edits don't reach back the full ${settings.recentDays} days, so older edits in the window aren't shown.</div>` : ''}
+        ${jumpBar()}
+        ${lastResult.hlPending ? '<div class="muted small">Loading the highlights for recent edits…</div>' : ''}
         <div class="muted small">Click a color to jump to the next one. Hover a highlight to see what changed and who did it; Alt+click opens the diff.</div>
         <div class="checkall">
-          <button class="btn ca-btn" ${WikiCheckVerify.isStopping() ? 'disabled' : ''}>${caLabel()}</button>
+          <button class="btn ca-btn" ${WikiCheckVerify.isStopping() || translated() ? 'disabled' : ''}>${caLabel()}</button>
           <span class="muted small ca-status">${checkStatus()}</span>
         </div>
         <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> supported, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not confirmed (grey, not a claim that it's wrong), <b class="vb u">?</b> couldn't read.</div>
@@ -399,6 +472,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       <div class="ft">
         <a href="${esc(r.historyUrl)}" target="_blank">Page history</a>
         ${r.lastEdit.url ? `<a href="${esc(r.lastEdit.url)}" target="_blank">Last edit (${ago(r.lastEdit.timestamp)})</a>` : ''}
+        <a href="${esc(reportUrl())}" target="_blank" rel="noreferrer" title="Opens a new issue on WikiCheck's GitHub page (needs a GitHub account)">Report a wrong score or flag</a>
         <button class="btn refresh">Refresh</button>
       </div>
       <div class="ver muted small">WikiCheck ${esc(VERSION)}${r.cached ? ' · saved result from the last few minutes' : ''}</div>`;
@@ -415,22 +489,12 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
         if (st) st.textContent = checkStatus();
         return;
       }
-      lastCheck = { done: 0, total: WikiCheckVerify.total() };
-      WikiCheckVerify.checkAll((c) => {
-        lastCheck = c;
-        renderSummaryChip();
-        if (c.finished) saveChecks(true);
-        const st = panel.querySelector('.ca-status');
-        if (st) st.textContent = checkStatus();
-        const b = panel.querySelector('.ca-btn');
-        if (b) { b.textContent = c.finished ? '✓ Check all citations' : caLabel(); b.disabled = !c.finished && WikiCheckVerify.isStopping(); }
-        if (c.needPermission && c.finished) { chrome.runtime.sendMessage({ type: 'grantSources' }); }
-      });
-      renderPanel();
+      startCheckAll();
     };
     panel.querySelectorAll('.mode').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); chrome.storage.sync.set({ mode: b.dataset.mode }); }));
     panel.querySelector('.hl-toggle').onchange = (e) => chrome.storage.sync.set({ highlights: e.target.checked });
-    panel.querySelectorAll('.key').forEach((b) => (b.onclick = () => WikiCheckHL.next(b.dataset.kind)));
+    panel.querySelectorAll('.key').forEach((b) => (b.onclick = () => jump(b.dataset.kind, 1)));
+    wireJump();
     panel.querySelector('details.hist').addEventListener('toggle', (e) => { if (e.target.open) loadHistory(); });
     wireChart();
     const st = panel.querySelector('.types-toggle');
@@ -440,12 +504,36 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
   }
 
   // ---------- check all citations ----------
+  let waitingForGrant = false; // Check all asked for permission; it starts again once that is granted
+  function startCheckAll() {
+    lastCheck = { done: 0, total: WikiCheckVerify.total() };
+    WikiCheckVerify.checkAll((c) => {
+      lastCheck = c;
+      renderSummaryChip();
+      if (c.finished) {
+        saveChecks(true);
+        if (!c.needPermission) announce(`Check finished: ${c.good || 0} supported, ${c.mid || 0} partly, ${c.bad || 0} not confirmed, ${c.unk || 0} can't be read.`);
+      }
+      const st = panel.querySelector('.ca-status');
+      if (st) st.textContent = checkStatus();
+      const b = panel.querySelector('.ca-btn');
+      if (b) { b.textContent = c.finished ? '✓ Check all citations' : caLabel(); b.disabled = !c.finished && WikiCheckVerify.isStopping(); }
+      if (c.needPermission && c.finished) { waitingForGrant = true; chrome.runtime.sendMessage({ type: 'grantSources' }); }
+    });
+    renderPanel();
+  }
+  // A new issue on WikiCheck's GitHub page, with the article and version filled in (opened only when you click it).
+  function reportUrl() {
+    const r = lastResult;
+    const body = `Article: https://${site}/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}\nWikiCheck ${VERSION}${r ? `, Accuracy ${r.accuracy}, Reliability ${r.reliability}, status: ${r.status.text}` : ''}\n\nWhat looks wrong:\n`;
+    return `https://github.com/aohueijbrtgh/wikicheck/issues/new?title=${encodeURIComponent('Wrong score or flag: ' + title)}&body=${encodeURIComponent(body)}`;
+  }
   // After Stop, sources already being downloaded still finish (up to about 20 seconds), so the button says so.
   function caLabel() { return !WikiCheckVerify.isRunning() ? '✓ Check all citations' : WikiCheckVerify.isStopping() ? 'Stopping…' : 'Stop checking'; }
   function checkStatus() {
     const c = lastCheck;
     if (!c) { const n = WikiCheckVerify.total(); return `${n} citations${n > WikiCheckVerify.LIMIT ? ` (the first ${WikiCheckVerify.LIMIT} are checked)` : ''}. Downloads each cited source once; can take a minute.`; }
-    if (c.needPermission) return 'Allow source checks in the tab that just opened, then try again.';
+    if (c.needPermission) return 'Allow source checks in the tab that just opened. The check starts by itself once you do.';
     if (c.savedAt) return `Saved check from ${ago(c.savedAt)}: ✓ ${c.good || 0} supported · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not confirmed · ? ${c.unk || 0} can't be read. Check again to update it (saved sources aren't downloaded again).`;
     const parts = `✓ ${c.good || 0} supported · ~ ${c.mid || 0} partly · ✗ ${c.bad || 0} not confirmed · ? ${c.unk || 0} can't be read`;
     const why = Object.entries(c.why || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ');
@@ -653,7 +741,8 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       }
     }
     if (seq !== runSeq) return;
-    chrome.runtime.sendMessage({ type: 'analyze', payload: { host: site, title, oldid, revid, dom: domCache, force, recentDays: settings.recentDays } }, (res) => {
+    const payload = { host: site, title, oldid, revid, stable, dom: domCache, force, recentDays: settings.recentDays };
+    chrome.runtime.sendMessage({ type: 'analyze', payload }, (res) => {
       const err = chrome.runtime.lastError;
       if (seq !== runSeq) return; // a newer run has started; its answer will be shown instead
       if (err || !res) lastError = err?.message || 'No response';
@@ -664,24 +753,42 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       if (lastResult) applyHighlights();
       restoreChecks();
       if (!panel.hidden) renderPanel();
+      // The scores came first; the highlights for recent edits follow once their diffs are downloaded.
+      if (lastResult && lastResult.hlPending) {
+        const r = lastResult;
+        chrome.runtime.sendMessage({ type: 'highlights', payload: { ...payload, hlKey: r.hlKey } }, (h) => {
+          if (chrome.runtime.lastError || seq !== runSeq || lastResult !== r) return;
+          lastResult = { ...r, hlPending: false, highlightEdits: h && h.ok ? h.highlightEdits : [] };
+          applyHighlights();
+        });
+      }
     });
   }
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === 'getResult') sendResponse({ result: lastResult, error: lastError, title });
     if (msg?.type === 'countMentions') sendResponse({ counts: (msg.titles || []).map((t) => mentions([t])) });
+    // Source checks were just allowed in the tab that "Check all" or "✓ check" opened: carry on where you left off.
+    if (msg?.type === 'sourcesGranted') {
+      if (waitingForGrant && lastCheck?.needPermission && !WikiCheckVerify.isRunning()) { waitingForGrant = false; startCheckAll(); }
+      WikiCheckVerify.resume();
+    }
     if (msg?.type === 'getLinks') sendResponse({ title, links: bodyLinks(), score: lastResult ? { accuracy: lastResult.accuracy, reliability: lastResult.reliability } : null });
   });
 
   // Follow Wikipedia's light/dark switch live.
-  new MutationObserver(() => host.classList.toggle('dark', isDark()))
-    .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  let wasTranslated = translated();
+  new MutationObserver(() => {
+    host.classList.toggle('dark', isDark());
+    // Translate turned on or off: highlights go off while the text is translated and come back after.
+    if (translated() !== wasTranslated) { wasTranslated = translated(); applyHighlights(); }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => host.classList.toggle('dark', isDark()));
 
   chrome.storage.sync.get(null, (s) => { settings = { ...DEFAULTS, ...s }; renderModeBtn(); place(); run(); });
   chrome.storage.onChanged.addListener((ch) => {
     for (const k of Object.keys(ch)) if (k in DEFAULTS) settings[k] = ch[k].newValue ?? DEFAULTS[k];
-    if (ch.position) place();
+    if (ch.position) { place(); if (!panel.hidden) pinPanel(); }
     if (ch.recentDays) run();
     else if (ch.highlights || ch.flagged) applyHighlights();
     else if (ch.mode) { renderModeBtn(); applyHighlights(); }

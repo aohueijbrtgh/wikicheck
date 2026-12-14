@@ -387,7 +387,12 @@ export function computeScores({ page, revs, allRevs, tail, articleQuality, dom, 
   const latestIsRevert = (latest.tags || []).some((t) => REVERT_TAGS.includes(t));
   if (viewingOld) status = { level: 'info', text: 'You are viewing an old revision', short: 'Old revision' };
   else if (suspicious.length) status = { level: 'bad', text: `Suspicious recent edit${suspicious.length > 1 ? 's' : ''} still live`, short: '⚠ Suspicious edit' };
-  else if (latestIsRevert && now - Date.parse(latest.timestamp) < 3 * 86400e3) status = { level: 'warn', text: 'Vandalism was recently reverted', short: '↺ Recently reverted' };
+  else if (latestIsRevert && now - Date.parse(latest.timestamp) < 3 * 86400e3) {
+    // Called vandalism only when an anonymous or temporary account's edit was undone; between registered
+    // editors a revert is usually a disagreement about content.
+    const undone = revs.filter((r) => r !== latest && now - Date.parse(r.timestamp) < 3 * 86400e3 && (r.tags || []).includes(REVERTED_TAG));
+    status = { level: 'warn', text: undone.some(isAnonRev) ? 'Vandalism was recently reverted' : 'An edit was recently reverted', short: '↺ Recently reverted' };
+  }
   else if (editWar) status = { level: 'warn', text: 'Heavy revert activity this week', short: '⚔ Many reverts' };
   else if (watchList.length) status = { level: 'warn', text: 'Recent edits worth a look (not yet reviewed)', short: '✎ Check recent edit' };
   else if (tail.length) status = { level: 'ok', text: 'Recent edits look normal (not yet reviewed)' };

@@ -74,3 +74,28 @@ test('a failed reliable-sources download is not retried on every article', async
   assert.equal(calls, 1);
   globalThis.fetch = real;
 });
+
+test('scores come back with highlights now or on a second ask', async () => {
+  const payload = { host: 'en.wikipedia.org', title: 'Hl', revid: 1000, recentDays: 7, dom: {} };
+  const a = await send({ type: 'analyze', payload });
+  assert.ok(a.ok, a.error);
+  let hl = a.result.highlightEdits;
+  if (a.result.hlPending) {
+    const h = await send({ type: 'highlights', payload: { ...payload, hlKey: a.result.hlKey } });
+    assert.ok(h.ok, h.error);
+    hl = h.highlightEdits;
+  }
+  assert.ok(hl.length > 0, 'recent edits are highlighted');
+  assert.ok(hl[0].segments.some((s) => s.text.includes('added text here')));
+});
+
+test('a pending-changes page is scored as the accepted version readers see', async () => {
+  const payload = { host: 'en.wikipedia.org', title: 'Pending', revid: 1000, stable: 995, recentDays: 7, dom: {} };
+  const a = await send({ type: 'analyze', payload });
+  assert.ok(a.ok, a.error);
+  assert.equal(a.result.pending.count, 5);
+  assert.ok(a.result.pending.url.includes('oldid=995'));
+  assert.equal(a.result.lastEdit.timestamp, revs[5].timestamp, 'the newest edit shown is the accepted one');
+  assert.equal(a.result.recentEdits.length, 0, 'an accepted version has no unreviewed edits');
+  assert.match(a.result.notes[0], /5 newer edits are waiting for review/);
+});

@@ -40,6 +40,13 @@ globalThis.WIKICHECK_CSS = `
   background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
   box-shadow: 0 8px 28px rgba(0,0,0,.22); font-size: 13px; text-align: left; }
 .panel.corner { left: auto; right: 0; }
+/* An open panel stays where it is on screen while the article scrolls (jumping to a highlight scrolls it). */
+.panel.pinned { position: fixed; }
+.jump { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.jump button { font: inherit; font-size: 12px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.jump button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid #36c; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .badge.loading .chip b { animation: none; opacity: .5; } .badge > * { transition: none; } }
 .hd { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 8px; }
 .muted { color: var(--muted); } .small { font-size: 12px; }
 .status { padding: 6px 10px; border-radius: 6px; font-weight: 600; margin-bottom: 10px; }

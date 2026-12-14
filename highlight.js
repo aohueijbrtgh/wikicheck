@@ -263,17 +263,20 @@ globalThis.WikiCheckHL = (() => {
     return out;
   }
 
-  function next(kind) {
+  // Jumps to the next (dir 1) or previous (dir -1) highlight of a kind. Returns { at, of } (1-based) or null.
+  function next(kind, dir = 1) {
     const g = groups(`wc-${kind}`);
-    if (!g.length) return;
-    cursor[kind] = (cursor[kind] + 1) % g.length;
+    if (!g.length) return null;
+    cursor[kind] = cursor[kind] < 0 && dir < 0 ? g.length - 1 : (cursor[kind] + dir + g.length) % g.length;
     const target = g[cursor[kind]];
-    target[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target[0].scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
     target.forEach((m) => {
       m.classList.remove('wc-pulse');
       void m.offsetWidth;
       m.classList.add('wc-pulse');
     });
+    return { at: cursor[kind] + 1, of: g.length };
   }
 
   // ---------- hover card ----------
