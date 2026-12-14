@@ -682,15 +682,22 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       // A stopped run keeps its marks but no summary: it covers only part of the article.
       const counts = lastCheck && lastCheck.stopped ? null
         : lastCheck && lastCheck.finished && !lastCheck.needPermission ? (({ savedAt, ...c }) => c)(lastCheck) : (await chrome.storage.local.get(checksKey))[checksKey]?.counts || null;
-      await chrome.storage.local.set({ [checksKey]: { ver: VERSION, fmt: CHECK_FORMAT, t: Date.now(), counts, marks } });
-      if (now) pruneChecks();
+      const entry = { [checksKey]: { ver: VERSION, fmt: CHECK_FORMAT, t: Date.now(), counts, marks } };
+      try {
+        await chrome.storage.local.set(entry);
+        if (now) await pruneChecks(199);
+      } catch {
+        // Chrome's storage for extensions is full (10 MB): drop the older half of the saved checks and try once more.
+        try { await pruneChecks(null); await chrome.storage.local.set(entry); } catch { /* not saved this time */ }
+      }
     }, now ? 0 : 1500);
   }
-  // Keeps the 200 most recently checked articles.
-  async function pruneChecks() {
+  // Keeps this article and the `keep` most recently checked others (null: the newer half of them).
+  async function pruneChecks(keep) {
     const all = await chrome.storage.local.get(null);
-    const old = Object.entries(all).filter(([k]) => k.startsWith('checks|')).sort((a, b) => b[1].t - a[1].t).slice(200).map(([k]) => k);
-    if (old.length) chrome.storage.local.remove(old);
+    const saved = Object.entries(all).filter(([k]) => k.startsWith('checks|') && k !== checksKey).sort((a, b) => b[1].t - a[1].t);
+    const old = saved.slice(keep ?? Math.floor(saved.length / 2)).map(([k]) => k);
+    if (old.length) await chrome.storage.local.remove(old);
   }
   let restored = false;
   function restoreChecks() {
