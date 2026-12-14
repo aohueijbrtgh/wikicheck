@@ -125,3 +125,11 @@ test('scanAddedText: graffiti is still flagged', async () => {
   for (const t of ['john is gay lol', 'THIS ARTICLE IS STUPID AND YOU ARE ALL IDIOTS', 'aaaaaaaaaaa', 'asdfghjkl qwrtzxcvbnm', 'he sucks!!!', 'my name is jake and i was here'])
     assert.ok(scanAddedText(row(t)).flags.length, t);
 });
+
+test('one grade rule: the grade most WikiProjects give, the higher one on a tie', () => {
+  const { gradeOf } = globalThis.WikiCheckUtil;
+  assert.equal(gradeOf({ a: { class: 'B' }, b: { class: 'B' }, c: { class: 'GA' } }), 'b');
+  assert.equal(gradeOf({ a: { class: 'C' }, b: { class: 'B' } }), 'b');
+  assert.equal(gradeOf({ a: { class: '' }, b: { class: 'Unknown' } }), null);
+  assert.equal(gradeOf(undefined), null);
+});

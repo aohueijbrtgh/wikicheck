@@ -1,7 +1,6 @@
 import { mwFetch } from './wikiapi.js';
 // WikiCheck link map (Chrome side panel): the articles the current one links to and the ones that
 // link back, as a small force-directed graph. Free MediaWiki API only.
-const CLASS_SCORE = { fa: 97, fl: 95, a: 88, ga: 85, b: 70, c: 55, start: 38, stub: 22, list: 60 };
 const $ = (id) => document.getElementById(id);
 const svg = $('svg');
 const vp = $('vp');
@@ -17,7 +16,7 @@ function setMsg(text, busy = false) {
 }
 const NS = 'http://www.w3.org/2000/svg';
 const NOT_ARTICLE = 'not an article';
-const { esc, decode } = globalThis.WikiCheckUtil;
+const { esc, decode, CLASS_SCORE, gradeOf } = globalThis.WikiCheckUtil;
 
 let current = { tabId: null, host: null, title: null };
 let graph = null; // { nodes, edges }
@@ -113,9 +112,7 @@ async function buildGraph(host, title, tabId, max, showOut, showIn) {
   for (const group of chunks(titles, 50)) {
     const j = await mw(host, { action: 'query', titles: group.join('|'), redirects: '1', prop: 'pageassessments|description|pageprops', ppprop: 'disambiguation', palimit: '500' }).catch(() => null);
     for (const p of j?.query?.pages || []) {
-      const classes = Object.values(p.pageassessments || {}).map((a) => (a.class || '').toLowerCase()).filter((c) => CLASS_SCORE[c] != null);
-      classes.sort((a, b) => CLASS_SCORE[b] - CLASS_SCORE[a]);
-      const cls = classes[0] || null;
+      const cls = gradeOf(p.pageassessments); // the same grade the panel shows
       info.set(p.title, { cls, score: cls ? CLASS_SCORE[cls] : null, desc: p.description || '', missing: !!p.missing, disambig: p.pageprops && 'disambiguation' in p.pageprops });
     }
     for (const r of j?.query?.redirects || []) if (info.has(r.to)) info.set(r.from, info.get(r.to));

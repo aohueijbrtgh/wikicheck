@@ -24,3 +24,9 @@ test('util.js loads first, and claimcheck.js after match.js and before verify.js
   assert.equal(man.content_scripts[1].js[0], 'util.js');
   assert.ok(js.indexOf('match.js') < js.indexOf('claimcheck.js') && js.indexOf('claimcheck.js') < js.indexOf('verify.js'));
 });
+
+test('every content script entry loads util.js first (prefetch and the page scripts read its defaults)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const m = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  for (const c of m.content_scripts) assert.equal(c.js[0], 'util.js');
+});

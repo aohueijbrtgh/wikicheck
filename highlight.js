@@ -141,7 +141,7 @@ globalThis.WikiCheckHL = (() => {
     const idx = buildIndex(root);
     for (const e of result.highlightEdits || []) {
       for (const seg of e.segments) {
-        if (seg.kind === 'recent' && opts.recent === false) continue; // Quick check mode shows only suspected vandalism
+        if (seg.kind === 'recent' && opts.recent === false) continue; // a caller can ask for suspected vandalism only
         if (seg.removed) {
           // A cut: an empty mark where the text was, showing what was removed on hover.
           const p = locatePoint(idx, seg);

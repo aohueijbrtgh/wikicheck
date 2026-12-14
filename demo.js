@@ -5,7 +5,9 @@
   const real = globalThis.chrome;
   const D = globalThis.WikiCheckDemo;
   const later = (f, ms = 250) => setTimeout(f, ms);
-  const SYNC = { mode: 'research', highlights: true, flagged: true, sourceTypes: true, ageChips: true, recentDays: 7 };
+  // The user's defaults, but in Research mode so the tour can show everything (position follows the user's own choice).
+  const { position, ...rest } = globalThis.WikiCheckUtil.DEFAULTS;
+  const SYNC = { ...rest, mode: 'research' };
 
   // ---------- storage: an in-memory copy, seeded from the real settings ----------
   const listeners = new Set();

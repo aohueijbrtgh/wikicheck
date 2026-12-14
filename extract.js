@@ -4,7 +4,7 @@
 // Runs in an extension page (offscreen document or the test page), never in Wikipedia's page.
 import * as pdfjs from './lib/pdf.min.mjs';
 import { keepEmbedded } from './embedded.js';
-import { landedOnHomepage, looksLikeCookieWall, WILDCARD_DNS } from './pagecheck.js';
+import { landedOnHomepage, looksLikeCookieWall, WILDCARD_DNS, LOCAL_SUFFIXES } from './pagecheck.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.min.mjs');
 
@@ -24,8 +24,8 @@ export function proseWords(text) {
 
 export function isPrivateHost(h) {
   h = h.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  if (h === 'localhost' || /\.(localhost|local|internal|lan|home|corp|intranet)$/.test(h) || (!h.includes('.') && !h.includes(':'))) return true;
-  if (WILDCARD_DNS.some((d) => h === d || h.endsWith('.' + d))) return true;
+  if (h === 'localhost' || (!h.includes('.') && !h.includes(':'))) return true;
+  if ([...LOCAL_SUFFIXES, ...WILDCARD_DNS].some((d) => h === d || h.endsWith('.' + d))) return true;
   const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
   if (m) {
     const [a, b] = [+m[1], +m[2]];

@@ -58,7 +58,7 @@ After **Check all**, the badge at the top shows a summary such as **✓ 68% supp
 
 **Saved checks:** the marks, the summary and the downloaded source text are saved on your computer, so when you reopen an article they come straight back, and a new check doesn't download the same sources again. Downloaded sources are kept for 30 days. To clear them, click the WikiCheck icon and choose **Forget saved checks**. Saved marks carry over to new versions of WikiCheck, unless an update changes how citations are judged; then the marks start fresh, but the saved sources are still reused.
 
-**How much to trust it:** a ✓ was right in about 9 out of 10 hand-checked cases. Treat ✓ as "very likely fine" and grey ✗ as "worth a look", not as proof either way.
+**How much to trust it:** each mark is a quick, rough estimate, not proof either way. Read the passage before you rely on a ✓, and treat a grey ✗ as "worth a look".
 
 **The first time** you check a source, WikiCheck opens a tab with an **Allow source checks** button. Click it, and Chrome asks you to let WikiCheck read data on all sites. Cited pages can be on any website, so it needs this permission to download them. Then go back to the article and check again. The first check also downloads the AI model once (about 23 MB, see [The AI model](#the-ai-model)), so it takes a little longer.
 
@@ -66,7 +66,7 @@ After **Check all**, the badge at the top shows a summary such as **✓ 68% supp
 
 Click the WikiCheck icon in Chrome's toolbar to:
 
-- switch between **Quick check** and **Research** mode. Both modes mark [citation needed] and other claims editors tagged. Research adds colour tints for the type of source behind each sentence, warnings for old sources, and dispute tags and talk-page debates in the panel. You can also switch mode with the button next to the badge.
+- switch between **Quick check** and **Research** mode. Both modes mark [citation needed] and other claims editors tagged. Both also flag an article tagged as disputed and list talk-page debates about facts or sources. Research adds colour tints for the type of source behind each sentence, warnings for old sources, and the full list of dispute tags and recent talk-page threads in the panel. You can also switch mode with the button next to the badge.
 - move the badge (next to the title, or the top right corner),
 - turn text highlighting on or off,
 - choose how far back to highlight recent edits (24 hours to 30 days),
