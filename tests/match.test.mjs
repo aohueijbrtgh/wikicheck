@@ -58,7 +58,7 @@ test('the AI score combines word match and meaning', () => {
 });
 
 test('thresholds stay at the chosen balanced setting', () => {
-  assert.deepEqual(M.TA, { good: 0.64, mid: 0.56 });
+  assert.deepEqual(M.TA, { good: 0.70, mid: 0.56 });
 });
 
 test('a figure the matched passage contradicts is flagged, even if the source mentions it elsewhere', () => {

@@ -1,0 +1,33 @@
+# TEMPORARY: runs the WiCE source-check eval for the threshold change. Removed before merge.
+name: WiCE eval
+on:
+  push:
+    branches: [claude/project-thread-bfwox8]
+permissions:
+  contents: read
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sh tools/eval/fetch-wice.sh
+      - run: npm install --no-save --no-audit --no-fund @huggingface/transformers@3.8.1
+      - name: Eval at 0.70 (this branch)
+        run: node tools/eval/wice-eval.mjs --out new.jsonl | tee new.txt
+      - name: Eval at 0.64 (main)
+        run: |
+          git show origin/main:match.js > match.js
+          git show origin/main:claimcheck.js > claimcheck.js
+          node tools/eval/wice-eval.mjs --out old.jsonl | tee old.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wice-eval
+          path: |
+            *.txt
+            *.jsonl
