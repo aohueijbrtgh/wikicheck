@@ -132,7 +132,7 @@ globalThis.WikiCheckHL = (() => {
     if (globalThis.CSS && CSS.highlights) { CSS.highlights.delete('wc-recent-sent'); CSS.highlights.delete('wc-sus-sent'); }
   }
 
-  const { ago, esc, isDark } = globalThis.WikiCheckUtil;
+  const { ago, esc, isDark, siteHost } = globalThis.WikiCheckUtil;
 
   function apply(root, result, opts) {
     clear();
@@ -146,14 +146,14 @@ globalThis.WikiCheckHL = (() => {
           // A cut: an empty mark where the text was, showing what was removed on hover.
           const p = locatePoint(idx, seg);
           if (p == null || !idx.nodes[p - 1]) continue;
-          const m = { kind: seg.kind, text: '', removed: seg.removed, user: e.user, timestamp: e.timestamp, revertRisk: e.revertRisk, url: e.url, host: globalThis.WikiCheckDemo?.HOST || location.hostname };
+          const m = { kind: seg.kind, text: '', removed: seg.removed, user: e.user, timestamp: e.timestamp, revertRisk: e.revertRisk, url: e.url, host: siteHost() };
           const off = idx.offs[p - 1] + 1;
           items.push({ node: idx.nodes[p - 1], from: off, to: off, kind: seg.kind, title: 'removed', meta: m });
           continue;
         }
         const r = locate(idx, seg);
         if (!r) continue;
-        const m = { kind: seg.kind, text: seg.text, old: seg.old, user: e.user, timestamp: e.timestamp, revertRisk: e.revertRisk, url: e.url, host: globalThis.WikiCheckDemo?.HOST || location.hostname };
+        const m = { kind: seg.kind, text: seg.text, old: seg.old, user: e.user, timestamp: e.timestamp, revertRisk: e.revertRisk, url: e.url, host: siteHost() };
         for (const pc of pieces(idx, r[0], r[1])) items.push({ ...pc, kind: seg.kind, title: seg.text, meta: m });
       }
     }

@@ -15,7 +15,7 @@ function keyWords(s) {
 // Real sentences, not code, settings or lists.
 export function looksLikeProse(s) {
   const t = String(s).trim();
-  if (/[{}]|=>|\bfunction\s*\(|\bwindow\.|\b(var|let|const)\s+\w+\s*=|":|<\/?[a-z][^>]*>/i.test(t)) return false;
+  if (/[{}]|=>|\bfunction\s*\(|\bwindow\.|\b(var|let|const)\s+\w+\s*=|":|<\/?[a-z][^<>]*>/i.test(t)) return false;
   const chars = t.replace(/\s/g, '');
   if (!chars.length || (chars.match(/\p{L}/gu) || []).length / chars.length < 0.8) return false;
   // At least one sentence: ends in . ! or ? (a setting's description or a keyword list usually doesn't).

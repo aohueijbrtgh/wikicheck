@@ -13,9 +13,8 @@
   const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
   const m = canonical.match(/\/wiki\/([^?#]+)/);
   if (!m) return;
-  const { esc, ago, isDark, decode, DEFAULTS } = globalThis.WikiCheckUtil;
-  // The site this article is on. WikiCheck's demo page (demo.html) is not on Wikipedia, so it names one.
-  const site = globalThis.WikiCheckDemo?.HOST || location.hostname;
+  const { esc, ago, isDark, decode, siteHost, DEFAULTS } = globalThis.WikiCheckUtil;
+  const site = siteHost();
   const title = decode(m[1]).replace(/_/g, ' ');
   const oldid = params.get('oldid');
 
