@@ -38,7 +38,7 @@ let ai = null;
 if (AI) {
   const { pipeline, env } = await import('@huggingface/transformers');
   if (process.env.WIKICHECK_MODELS) { env.allowRemoteModels = false; env.localModelPath = process.env.WIKICHECK_MODELS; }
-  const embed = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'q8' });
+  const embed = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'q8', revision: '751bff37182d3f1213fa05d7196b954e230abad9' }) // the version semantic.js pins;
   // The same computation as semantic.js rerank().
   ai = async (claim, passages) => {
     const v = (await embed([claim, ...passages], { pooling: 'mean', normalize: true })).tolist();

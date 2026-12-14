@@ -155,7 +155,10 @@
   host.id = 'wikicheck-host';
   host.setAttribute('translate', 'no'); // keep Chrome's Translate out of WikiCheck's own text
   host.classList.add('notranslate');
-  const shadow = host.attachShadow({ mode: 'open' });
+  // Closed: scripts on the Wikipedia page can't reach into the badge or panel. WikiCheck's own scripts get it from
+  // WikiCheckPanel, which lives in the extension's script world (the page can't see it; the demo tour uses it).
+  const shadow = host.attachShadow({ mode: 'closed' });
+  globalThis.WikiCheckPanel = { root: () => shadow };
   shadow.innerHTML = `<style>${globalThis.WIKICHECK_CSS}</style>
     <button class="badge loading" part="badge" title="WikiCheck: click for details" aria-expanded="false" aria-controls="wc-panel">
       <span class="chip"><span class="dot"></span><span class="lbl">Accuracy</span><b class="acc">…</b></span>
@@ -240,6 +243,7 @@
   modeBtn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!e.isTrusted) return; // settings change only on a real click, never from a script on the page
     chrome.storage.sync.set({ mode: quick() ? 'research' : 'quick' });
   });
   shadow.querySelector('.mapbtn:not(.modebtn)').addEventListener('click', (e) => {
@@ -401,7 +405,7 @@
     if (lastError) {
       panel.innerHTML = `<div class="hd"><b>WikiCheck</b></div><p class="muted">Could not score this page: ${esc(lastError)}</p>
         <button class="btn refresh">Try again</button>`;
-      panel.querySelector('.refresh').onclick = () => run(true);
+      panel.querySelector('.refresh').onclick = (e) => { if (e.isTrusted) run(true); };
       return;
     }
     if (!lastResult) { panel.innerHTML = '<p class="muted">Checking this article…</p>'; return; }
@@ -476,7 +480,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
         <button class="btn refresh">Refresh</button>
       </div>
       <div class="ver muted small">WikiCheck ${esc(VERSION)}${r.cached ? ' · saved result from the last few minutes' : ''}</div>`;
-    panel.querySelector('.refresh').onclick = () => run(true);
+    panel.querySelector('.refresh').onclick = (e) => { if (e.isTrusted) run(true); };
     panel.querySelector('.ca-btn').onclick = (e) => {
       e.stopPropagation();
       // Only a real click starts downloads, not a script on the Wikipedia page pressing the button.
@@ -491,16 +495,21 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
       }
       startCheckAll();
     };
-    panel.querySelectorAll('.mode').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); chrome.storage.sync.set({ mode: b.dataset.mode }); }));
-    panel.querySelector('.hl-toggle').onchange = (e) => chrome.storage.sync.set({ highlights: e.target.checked });
+    // Settings change only on a real click: a script on the page can't switch highlights or modes (they sync to all
+    // your devices). A script's click() on a checkbox is cancelled before it ticks it, since the change event that
+    // follows would count as trusted.
+    const real = (e, f) => { if (e.isTrusted) f(); };
+    panel.querySelectorAll('input[type="checkbox"]').forEach((c) => c.addEventListener('click', (e) => { if (!e.isTrusted) e.preventDefault(); }));
+    panel.querySelectorAll('.mode').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); real(e, () => chrome.storage.sync.set({ mode: b.dataset.mode })); }));
+    panel.querySelector('.hl-toggle').onchange = (e) => real(e, () => chrome.storage.sync.set({ highlights: e.target.checked }));
     panel.querySelectorAll('.key').forEach((b) => (b.onclick = () => jump(b.dataset.kind, 1)));
     wireJump();
     panel.querySelector('details.hist').addEventListener('toggle', (e) => { if (e.target.open) loadHistory(); });
     wireChart();
     const st = panel.querySelector('.types-toggle');
-    if (st) st.onchange = (e) => chrome.storage.sync.set({ sourceTypes: e.target.checked });
+    if (st) st.onchange = (e) => real(e, () => chrome.storage.sync.set({ sourceTypes: e.target.checked }));
     const ag = panel.querySelector('.age-toggle');
-    if (ag) ag.onchange = (e) => chrome.storage.sync.set({ ageChips: e.target.checked });
+    if (ag) ag.onchange = (e) => real(e, () => chrome.storage.sync.set({ ageChips: e.target.checked }));
   }
 
   // ---------- check all citations ----------

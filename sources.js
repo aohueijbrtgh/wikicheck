@@ -43,7 +43,8 @@ globalThis.WikiCheckSources = (() => {
     const parts = host.split('.');
     for (let i = 0; i < parts.length - 1; i++) {
       const d = parts.slice(i).join('.');
-      if (rsp.domains[d]) return { domain: d, ...rsp.domains[d] };
+      // Own entries only: a domain named like a built-in ("constructor", "__proto__") is not a list entry.
+      if (Object.hasOwn(rsp.domains, d)) return { domain: d, ...rsp.domains[d] };
     }
     return null;
   }

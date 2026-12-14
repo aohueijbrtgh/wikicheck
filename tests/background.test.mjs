@@ -43,9 +43,10 @@ test('private network guard blocks private addresses and nothing public', () => 
   const rx = bg.PRIVATE_RULES.map((r) => new RegExp(r.condition.regexFilter, 'i'));
   const blocked = (u) => rx.some((r) => r.test(u));
   for (const u of ['http://localhost/', 'http://localhost:8080/x', 'http://192.168.1.1/admin', 'https://10.0.0.5', 'http://127.0.0.1:631/', 'http://172.16.0.1/', 'http://169.254.169.254/latest', 'http://100.64.1.1/', 'http://printer.local/', 'http://wiki.corp/x', 'http://[::1]/', 'http://[fe80::1]/', 'http://[fd00::2]:80/', 'http://0.0.0.0/',
-    'http://printer/', 'http://router:8080/setup', 'http://localhost./', 'http://intranet./x', 'http://192.168.1.1.nip.io/', 'https://10-0-0-1.sslip.io/', 'http://app.localtest.me/', 'http://lvh.me:3000/', 'http://nas.home.arpa/'])
+    'http://printer/', 'http://router:8080/setup', 'http://localhost./', 'http://intranet./x', 'http://192.168.1.1.nip.io/', 'https://10-0-0-1.sslip.io/', 'http://app.localtest.me/', 'http://lvh.me:3000/', 'http://nas.home.arpa/',
+    'http://[::7f00:1]/', 'http://[::ffff:c0a8:101]/', 'http://[64:ff9b::a00:1]/', 'http://[febf::1]/', 'http://198.18.0.1/', 'http://239.255.255.250:1900/'])
     assert.ok(blocked(u), u);
-  for (const u of ['https://www.nytimes.com/2020/a.html', 'https://10.1038.example.org/', 'https://en.wikipedia.org/w/api.php', 'https://172.32.0.1/', 'https://192.169.1.1/', 'https://localhost.example.com/', 'https://web.archive.org/web/2020/http://192.168.1.1/', 'https://nip.io.example.com/', 'https://notnip.io/', 'https://example.com./a'])
+  for (const u of ['https://www.nytimes.com/2020/a.html', 'https://10.1038.example.org/', 'https://en.wikipedia.org/w/api.php', 'https://172.32.0.1/', 'https://192.169.1.1/', 'https://localhost.example.com/', 'https://web.archive.org/web/2020/http://192.168.1.1/', 'https://nip.io.example.com/', 'https://notnip.io/', 'https://example.com./a', 'https://198.20.0.1/', 'https://[2606:4700::1111]/', 'https://223.5.5.5/'])
     assert.ok(!blocked(u), u);
 });
 

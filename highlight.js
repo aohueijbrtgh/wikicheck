@@ -311,7 +311,7 @@ globalThis.WikiCheckHL = (() => {
     if (tipHost) return;
     tipHost = document.createElement('div');
     tipHost.id = 'wikicheck-tip';
-    const sh = tipHost.attachShadow({ mode: 'open' });
+    const sh = tipHost.attachShadow({ mode: 'closed' });
     sh.innerHTML = `<style>${TIP_CSS}</style><div class="card"></div>`;
     tip = sh.querySelector('.card');
     tipHost.addEventListener('mouseenter', () => clearTimeout(hideTimer));
