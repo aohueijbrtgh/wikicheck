@@ -42,4 +42,6 @@ export function looksLikeCookieWall(text, prose) {
 
 // Public domains whose names resolve to any address written in them (10.0.0.1.nip.io) or to this computer
 // (localtest.me). Source checks never download from them (extract.js and the private network rules in background.js).
+// Name endings used only inside home and office networks (home.arpa is the standard one for home networks).
+export const LOCAL_SUFFIXES = ['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'home.arpa'];
 export const WILDCARD_DNS = ['nip.io', 'sslip.io', 'xip.io', 'traefik.me', 'localtest.me', 'lvh.me', 'vcap.me', 'lacolhost.com'];

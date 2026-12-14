@@ -121,7 +121,8 @@ globalThis.WikiCheckVerify = (() => {
     card = root.querySelector('.card');
     pill.addEventListener('mouseenter', () => clearTimeout(hideTimer));
     pill.addEventListener('mouseleave', () => schedulePillHide());
-    pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (hoverSup) open(hoverSup); });
+    // Buttons that download sources answer only real clicks, not a script on the Wikipedia page pressing them.
+    pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (hoverSup && e.isTrusted) open(hoverSup); });
     card.addEventListener('click', (e) => e.stopPropagation());
     document.addEventListener('click', (e) => { if (openSup && !el.contains(e.target)) close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openSup) close(); });
@@ -223,7 +224,7 @@ globalThis.WikiCheckVerify = (() => {
     if (read.needPermission) {
       render(`${claimHtml}<div class="res unk"><div class="v">One-time setup</div>To read cited sources, WikiCheck needs Chrome's permission to download pages from other sites. It only does this when you ask it to check.</div>
         <button class="btn">Enable source checks</button>`);
-      card.querySelector('.btn').onclick = () => chrome.runtime.sendMessage({ type: 'grantSources' });
+      card.querySelector('.btn').onclick = (e) => { if (e.isTrusted) chrome.runtime.sendMessage({ type: 'grantSources' }); };
       return;
     }
     if (!r.j && r.cites && r.cites.length > 1) {
@@ -317,7 +318,7 @@ globalThis.WikiCheckVerify = (() => {
     if (!b || !b.classList.contains('wc-vb')) {
       b = document.createElement('span');
       b.className = 'wc-vb';
-      b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(sup); });
+      b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (e.isTrusted) open(sup); });
       sup.after(b);
     }
     b.className = `wc-vb wc-vb-${mk.cls}`;

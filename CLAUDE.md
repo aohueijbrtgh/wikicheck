@@ -14,7 +14,7 @@ WikiCheck gives quick, rough estimates. In anything users read (panel, help, REA
 
 ## Files
 
-Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. They load in the manifest order: util, panel-style, highlight, sources, match, claimcheck, verify, research, domsignals, content (and devreload in dev builds). `prefetch.js` runs at `document_start`.
+Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. They load in the manifest order: util, panel-style, highlight, sources, match, claimcheck, verify, research, domsignals, content (and devreload in dev builds). `prefetch.js` runs at `document_start`, after its own copy of `util.js`.
 
 | File | What it does |
 |---|---|
@@ -32,7 +32,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `claimcheck.js` | Judges the whole sentence and its parts against all of its sources together. `FORMAT` versions the verdicts: bump it when a change can alter a verdict, or saved checks from older versions will be shown as if current. |
 | `extract.js` | Gets readable source text from HTML or PDF, a DOI's open-access text, the archive link, or Wayback. Runs in the offscreen page. |
 | `embedded.js` | Picks the article's own prose out of a page's embedded JSON (code, settings and other articles' teasers are left out). Used by `extract.js`. If you change what the reader keeps, raise `READER` in `background.js` so saved sources are read again. |
-| `pagecheck.js` | `landedOnHomepage` (a dead link the site sends to its front page or a section page) and `looksLikeCookieWall`. `extract.js` treats both like a 404, so the archive is tried. |
+| `pagecheck.js` | `landedOnHomepage` (a dead link the site sends to its front page or a section page) and `looksLikeCookieWall`. `extract.js` treats both like a 404, so the archive is tried. Also `LOCAL_SUFFIXES` and `WILDCARD_DNS`, the name lists the private network guard uses in both `extract.js` and `background.js`. |
 | `offscreen.html/js` | Hidden page with a DOM parser and pdf.js. Hosts `extract.js` and `semantic.js`. |
 | `semantic.js` | On-device model (transformers.js plus ONNX wasm in `lib/`) used to rerank passages. |
 | `map.html/js` | Side-panel link map: a force graph of links out and links in. |
@@ -40,7 +40,7 @@ Page scripts are classic scripts that share `globalThis.WikiCheck*` objects. The
 | `grant.html/js` | Tab that asks for the optional `<all_urls>` permission needed for source checks. |
 | `help.html/js` | Help page. |
 | `demo.html/css`, `demo-data.js`, `demo.js`, `tour.js` | Demo article and guided tour, opened once on install and from the popup and help page. `demo.js` stands in for the background and `chrome.storage` (in memory, so the demo never changes the user's settings), then the real page scripts run on the made-up article from `demo-data.js`. `tour.js` points bubbles at each feature. `tests/demo.test.mjs` checks the demo sources still give the verdicts the tour describes. |
-| `util.js` | Shared helpers (HTML escaping etc.). |
+| `util.js` | Shared helpers (HTML escaping etc.), the settings `DEFAULTS`, and `CLASS_SCORE` / `gradeOf` (the one quality-grade rule for the panel and the map). A classic script with no side effects on load: content scripts, popup, map and demo load it with a script tag, and `scoring.js` imports it, so it also runs in the service worker and in Node tests. |
 | `devreload.js` | Dev only. Opening `https://*.wikipedia.org/wiki/…#wikicheck-reload-<token>` reloads the unpacked extension. The token is in `background.js`. |
 | `lib/` | Vendored pdf.js, transformers.js and onnxruntime wasm, with their licenses. Don't edit. |
 | `tests/` | node:test suites: background (faked end to end), scoring, claimcheck, match, embedded, pagecheck, demo, manifest (every file the manifest names exists). Linted too. |

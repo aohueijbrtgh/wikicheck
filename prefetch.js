@@ -10,7 +10,7 @@
   // Articles such as "Star Wars: Episode IV" have a space. The rare article without one ("Re:Zero") just isn't
   // prefetched; content.js still scores it once the page has loaded.
   if (/^[^:]+:\S/.test(title)) return;
-  chrome.storage.sync.get({ recentDays: 7 }, (s) => {
+  chrome.storage.sync.get({ recentDays: globalThis.WikiCheckUtil.DEFAULTS.recentDays }, (s) => {
     chrome.runtime.sendMessage({ type: 'prefetch', payload: { host: location.hostname, title, recentDays: s.recentDays } });
   });
 })();

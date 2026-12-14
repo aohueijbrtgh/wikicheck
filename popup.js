@@ -5,12 +5,12 @@ const flagged = document.getElementById('flagged');
 const radios = (name) => [...document.querySelectorAll(`input[name="${name}"]`)];
 const setRadio = (name, v) => radios(name).forEach((r) => (r.checked = r.value === v));
 const HINT = {
-  quick: 'Scores, suspected vandalism, recent edits, editor tags and unreliable sources.',
-  research: 'Everything in Quick check, plus source types, source age, disputes and talk page debates.'
+  quick: 'Scores, suspected vandalism, recent edits, editor tags, unreliable sources and talk page debates about facts.',
+  research: 'Everything in Quick check, plus source types, source age, and every dispute tag and talk page thread.'
 };
 const showHint = (v) => (document.getElementById('modehint').textContent = HINT[v] || '');
 document.getElementById('ver').textContent = chrome.runtime.getManifest().version;
-chrome.storage.sync.get({ mode: 'quick', position: 'title', recentDays: 7, highlights: true, flagged: true }, (s) => {
+chrome.storage.sync.get(globalThis.WikiCheckUtil.DEFAULTS, (s) => {
   setRadio('mode', s.mode);
   showHint(s.mode);
   pos.value = s.position;

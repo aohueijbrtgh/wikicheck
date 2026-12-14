@@ -1,4 +1,5 @@
-// Small helpers shared by WikiCheck's page scripts (loaded first) and its extension pages.
+// Small helpers shared by WikiCheck's page scripts (loaded first), its extension pages and the service worker
+// (scoring.js imports this file). Nothing here touches the page when it loads, so it runs anywhere.
 globalThis.WikiCheckUtil = (() => {
   const ENT = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   // Escapes text for use inside HTML.
@@ -18,5 +19,19 @@ globalThis.WikiCheckUtil = (() => {
     const d = Math.round(s / 86400);
     return `${d} day${d === 1 ? '' : 's'} ago`;
   };
-  return { esc, clip, isDark, ago, decode };
+  // Settings and their defaults, for the page, the popup and the early prefetch.
+  const DEFAULTS = Object.freeze({ mode: 'quick', position: 'title', recentDays: 7, highlights: true, flagged: true, sourceTypes: true, ageChips: true });
+  // Wikipedia quality grades as scores, and the one grade WikiCheck shows for an article: the grade most of its
+  // WikiProjects give (the higher one on a tie). The panel and the link map both use it.
+  const CLASS_SCORE = Object.freeze({ fa: 97, fl: 95, a: 88, ga: 85, b: 70, c: 55, start: 38, stub: 22, list: 60 });
+  const gradeOf = (pageassessments) => {
+    const counts = {};
+    for (const v of Object.values(pageassessments || {})) {
+      const c = String(v.class || '').toLowerCase();
+      if (CLASS_SCORE[c] != null) counts[c] = (counts[c] || 0) + 1;
+    }
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1] || CLASS_SCORE[b[0]] - CLASS_SCORE[a[0]]);
+    return entries.length ? entries[0][0] : null;
+  };
+  return { esc, clip, isDark, ago, decode, DEFAULTS, CLASS_SCORE, gradeOf };
 })();

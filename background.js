@@ -2,7 +2,7 @@
 // Fetches free Wikimedia data (MediaWiki Action API + Lift Wing ML models) and computes scores.
 import { computeScores, scanAddedText, isTrustedUser, isUnestablished, extractSegments, segmentLooksBad, isTempName } from './scoring.js';
 import { mwFetch } from './wikiapi.js';
-import { WILDCARD_DNS } from './pagecheck.js';
+import { WILDCARD_DNS, LOCAL_SUFFIXES } from './pagecheck.js';
 
 const UA = `WikiCheck/${chrome.runtime.getManifest().version} (Chrome extension; accuracy and vandalism radar)`;
 let requestCount = 0; // reported with each analysis (approximate when two articles load at the same time)
@@ -27,7 +27,7 @@ let liftwingBaseIdx = 0;
 // take effect where WikiCheck has host access (that is, once source checks are turned on).
 const H = '([:/?#]|$)';
 const PRIVATE_URL_RX = [
-  `^https?://(localhost|[^/:?#]+\\.(localhost|local|internal|lan|home|corp|intranet))\\.?${H}`,
+  `^https?://(localhost|[^/:?#]+\\.(${LOCAL_SUFFIXES.map((d) => d.replace(/\./g, '\\.')).join('|')}))\\.?${H}`,
   `^https?://(127|10|0)\\.[0-9]+\\.[0-9]+\\.[0-9]+${H}`,
   `^https?://(192\\.168|169\\.254|172\\.(1[6-9]|2[0-9]|3[01])|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\\.[0-9]+\\.[0-9]+${H}`,
   `^https?://\\[(::1?|f[cd][0-9a-f]*:[^\\]]*|fe80:[^\\]]*|::ffff:[^\\]]*)\\]`,

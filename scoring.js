@@ -1,5 +1,6 @@
 // WikiCheck scoring. Pure functions, no network.
 import { RELIABILITY_MODEL } from './reliability-model.js';
+import './util.js';
 
 export const EXPLAIN = {
   accuracy:
@@ -30,7 +31,7 @@ export const EXPLAIN = {
     '(10% off at 100+ edits, 20% at 500+, 30% at 1,000+ or with trusted rights). "Last good version" opens the article as it was just before the oldest suspicious edit.'
 };
 
-const CLASS_SCORE = { fa: 97, fl: 95, a: 88, ga: 85, b: 70, c: 55, start: 38, stub: 22, list: 60 };
+const { CLASS_SCORE, gradeOf } = globalThis.WikiCheckUtil;
 const TRUSTED_GROUPS = ['sysop', 'bot', 'rollbacker', 'reviewer', 'autoreviewer', 'patroller', 'extendedconfirmed', 'bureaucrat', 'oversight', 'checkuser'];
 
 export function isTrustedUser(u) {
@@ -121,19 +122,7 @@ export function scanAddedText(html) {
 // --- Main scoring -----------------------------------------------------------
 const clamp = (x, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));
 
-function assessmentClass(page) {
-  const pa = page.pageassessments;
-  if (!pa) return null;
-  const counts = {};
-  for (const v of Object.values(pa)) {
-    const c = String(v.class || '').toLowerCase();
-    if (c && CLASS_SCORE[c] != null) counts[c] = (counts[c] || 0) + 1;
-  }
-  const entries = Object.entries(counts);
-  if (!entries.length) return null;
-  entries.sort((a, b) => b[1] - a[1] || CLASS_SCORE[b[0]] - CLASS_SCORE[a[0]]);
-  return entries[0][0];
-}
+const assessmentClass = (page) => gradeOf(page.pageassessments);
 
 function protectionInfo(page) {
   const edit = (page.protection || []).filter((p) => p.type === 'edit').map((p) => p.level);

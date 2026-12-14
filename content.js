@@ -13,7 +13,7 @@
   const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
   const m = canonical.match(/\/wiki\/([^?#]+)/);
   if (!m) return;
-  const { esc, ago, isDark, decode } = globalThis.WikiCheckUtil;
+  const { esc, ago, isDark, decode, DEFAULTS } = globalThis.WikiCheckUtil;
   // The site this article is on. WikiCheck's demo page (demo.html) is not on Wikipedia, so it names one.
   const site = globalThis.WikiCheckDemo?.HOST || location.hostname;
   const title = decode(m[1]).replace(/_/g, ' ');
@@ -22,11 +22,10 @@
   let lastResult = null;
   let pinEdits = false; // see scrollToEdits
   let lastError = null;
-  const DEFAULTS = { mode: 'quick', position: 'title', recentDays: 7, highlights: true, flagged: true, sourceTypes: true, ageChips: true };
   let settings = { ...DEFAULTS };
   const VERSION = chrome.runtime.getManifest().version;
   // Quick check: scores, suspected vandalism, recent edits and unreliable sources.
-  // Research: adds editor tags, source types, source age, disputes and talk page debates.
+  // Research: adds source types, source age, and every dispute tag and talk page thread.
   const quick = () => settings.mode !== 'research';
   const revid = (() => {
     for (const sc of document.head.querySelectorAll('script:not([src])')) { // MediaWiki's page config is inline in <head>
@@ -205,7 +204,7 @@
   function renderModeBtn() {
     modeBtn.textContent = quick() ? '⚡ Quick check' : '🔬 Research';
     modeBtn.classList.toggle('research', !quick());
-    modeBtn.title = quick() ? 'Quick check: vandalism, recent edits, [citation needed] tags and unreliable sources. Click for Research mode (adds source types, source age and dispute tags).'
+    modeBtn.title = quick() ? 'Quick check: vandalism, recent edits, [citation needed] tags, unreliable sources and talk page debates. Click for Research mode (adds source types, source age and the full list of disputes).'
       : 'Research: everything. Click for Quick check (vandalism, recent edits, [citation needed] tags and unreliable sources).';
   }
   modeBtn.addEventListener('click', (e) => {
@@ -388,7 +387,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
         <div class="muted small">Or hover any citation like [1] and click <b>✓ check</b>. Each [n] gets a mark: <b class="vb g">✓</b> supported, <b class="vb m">~</b> partly, <b class="vb b">✗</b> not confirmed (grey, not a claim that it's wrong), <b class="vb u">?</b> couldn't read.</div>
       </div>
       ${quick() ? renderTalkDebates() : ''}
-      ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits, [citation needed] and other editor tags, and unreliable sources. Switch to <b>Research</b> for source types, source age, and dispute tags.</p>` : renderResearch()}
+      ${quick() ? `<p class="muted small">Quick check shows suspected vandalism, recent edits, [citation needed] and other editor tags, unreliable sources and talk page debates about facts. Switch to <b>Research</b> for source types, source age, and every dispute tag and talk page thread.</p>` : renderResearch()}
       <details><summary>Accuracy breakdown <span class="q">how is this computed?</span></summary>
         <p class="explain">${esc(r.explain.accuracy)}</p><table>${rows(r.accuracyBreakdown)}</table></details>
       <details><summary>Reliability breakdown <span class="q">how is this computed?</span></summary>
@@ -406,6 +405,8 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
     panel.querySelector('.refresh').onclick = () => run(true);
     panel.querySelector('.ca-btn').onclick = (e) => {
       e.stopPropagation();
+      // Only a real click starts downloads, not a script on the Wikipedia page pressing the button.
+      if (!e.isTrusted) return;
       if (WikiCheckVerify.isRunning()) {
         WikiCheckVerify.stopAll();
         e.currentTarget.textContent = caLabel();
@@ -668,7 +669,6 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === 'getResult') sendResponse({ result: lastResult, error: lastError, title });
-    if (msg?.type === 'refresh') { run(true); sendResponse({ ok: true }); }
     if (msg?.type === 'countMentions') sendResponse({ counts: (msg.titles || []).map((t) => mentions([t])) });
     if (msg?.type === 'getLinks') sendResponse({ title, links: bodyLinks(), score: lastResult ? { accuracy: lastResult.accuracy, reliability: lastResult.reliability } : null });
   });
@@ -680,7 +680,7 @@ ${`<button class="key recent" data-kind="recent" title="Text changed by recent e
 
   chrome.storage.sync.get(null, (s) => { settings = { ...DEFAULTS, ...s }; renderModeBtn(); place(); run(); });
   chrome.storage.onChanged.addListener((ch) => {
-    for (const k of Object.keys(ch)) if (k in DEFAULTS) settings[k] = ch[k].newValue;
+    for (const k of Object.keys(ch)) if (k in DEFAULTS) settings[k] = ch[k].newValue ?? DEFAULTS[k];
     if (ch.position) place();
     if (ch.recentDays) run();
     else if (ch.highlights || ch.flagged) applyHighlights();
