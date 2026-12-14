@@ -157,7 +157,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === 'grantSources') {
     if (sender.tab?.id != null) grantWaiters.add(sender.tab.id);
-    chrome.storage.session.set({ grantWaiters: [...grantWaiters] }).catch(() => {});
+    chrome.storage.session.set({ grantWaiters: [...grantWaiters], grantAskedAt: Date.now() }).catch(() => {});
     chrome.tabs.create({ url: chrome.runtime.getURL('grant.html') });
     sendResponse({ ok: true });
     return false;
@@ -169,10 +169,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // the check it was starting carries on by itself, and the last one is brought back to the front.
 chrome.permissions?.onAdded?.addListener(async (p) => {
   if (!(p.origins || []).includes('<all_urls>')) return;
-  const saved = (await chrome.storage.session.get('grantWaiters').catch(() => ({}))).grantWaiters || [];
-  const tabs = [...new Set([...grantWaiters, ...saved])];
+  const s = await chrome.storage.session.get(['grantWaiters', 'grantAskedAt']).catch(() => ({}));
+  // Only an ask from the last 10 minutes counts: a tab from an abandoned attempt isn't brought forward later.
+  const fresh = Date.now() - (s.grantAskedAt || 0) < 10 * 60e3;
+  const tabs = fresh ? [...new Set([...grantWaiters, ...(s.grantWaiters || [])])] : [];
   grantWaiters.clear();
-  chrome.storage.session.remove('grantWaiters').catch(() => {});
+  chrome.storage.session.remove(['grantWaiters', 'grantAskedAt']).catch(() => {});
   for (const id of tabs) chrome.tabs.sendMessage(id, { type: 'sourcesGranted' }).catch(() => {});
   if (tabs.length) chrome.tabs.update(tabs[tabs.length - 1], { active: true }).catch(() => {});
 });
@@ -636,6 +638,7 @@ async function analyze(p) {
     };
     const n = pendingRevs.length;
     const risky = result.pending.maxRisk != null && result.pending.maxRisk >= 0.75;
+    if (result.status.level === 'ok') result.status = { level: 'info', text: `Showing the accepted version: ${n} newer edit${n === 1 ? ' waits' : 's wait'} for review` };
     result.notes.unshift(`${n} newer edit${n === 1 ? ' is' : 's are'} waiting for review. Readers who aren't logged in see this accepted version, so the scores and highlights are for it${risky ? `. The riskiest pending edit has a revert risk of ${Math.round(result.pending.maxRisk * 100)}%` : ''}.`);
   }
   const flagged = new Map(result.recentEdits.map((e) => [e.revid, e]));
