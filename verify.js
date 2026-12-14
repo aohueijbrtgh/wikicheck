@@ -126,6 +126,10 @@ globalThis.WikiCheckVerify = (() => {
     pill.addEventListener('mouseleave', () => schedulePillHide());
     // Buttons that download sources answer only real clicks, not a script on the Wikipedia page pressing them.
     pill.addEventListener('focus', () => clearTimeout(hideTimer));
+    // The pill sits at the end of the page in the tab order, so Shift+Tab goes back to its citation instead.
+    pill.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && e.shiftKey && hoverSup) { e.preventDefault(); hoverSup.querySelector('a')?.focus(); }
+    });
     // e.detail is 0 for a press of Enter or Space: then the card takes the focus, so it is read out.
     pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (hoverSup && e.isTrusted) open(hoverSup, e.detail === 0); });
     card.addEventListener('click', (e) => e.stopPropagation());
@@ -143,7 +147,10 @@ globalThis.WikiCheckVerify = (() => {
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => { pill.style.display = 'none'; hoverSup = null; }, 500);
   }
+  // Chrome's Translate has rewritten the sentence, so it can't be compared with its source.
+  const translated = () => /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className);
   function showPill(sup) {
+    if (translated()) return;
     ensureUI();
     root.host.classList.toggle('dark', isDark());
     clearTimeout(hideTimer);
@@ -421,6 +428,7 @@ globalThis.WikiCheckVerify = (() => {
       const sup = e.target.closest && e.target.closest('sup.reference');
       if (!sup || !checkable(sup)) return;
       showPill(sup);
+      if (!pill || pill.style.display !== 'block') return;
       if (!pill.dataset.kb) {
         pill.dataset.kb = '1';
         pill.addEventListener('blur', () => schedulePillHide());

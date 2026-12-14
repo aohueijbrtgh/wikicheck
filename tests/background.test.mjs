@@ -98,4 +98,5 @@ test('a pending-changes page is scored as the accepted version readers see', asy
   assert.equal(a.result.lastEdit.timestamp, revs[5].timestamp, 'the newest edit shown is the accepted one');
   assert.equal(a.result.recentEdits.length, 0, 'an accepted version has no unreviewed edits');
   assert.match(a.result.notes[0], /5 newer edits are waiting for review/);
+  assert.equal(a.result.status.text, 'Showing the accepted version: 5 newer edits wait for review');
 });
