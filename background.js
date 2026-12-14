@@ -636,7 +636,7 @@ async function analyze(p) {
     };
     const n = pendingRevs.length;
     const risky = result.pending.maxRisk != null && result.pending.maxRisk >= 0.75;
-    result.notes.unshift(`${n} newer edit${n === 1 ? ' is' : 's are'} waiting for review. Readers who aren't logged in see this accepted version, so the scores and highlights are for it${risky ? `. The riskiest pending edit has a ${Math.round(result.pending.maxRisk * 100)}% revert risk` : ''}.`);
+    result.notes.unshift(`${n} newer edit${n === 1 ? ' is' : 's are'} waiting for review. Readers who aren't logged in see this accepted version, so the scores and highlights are for it${risky ? `. The riskiest pending edit has a revert risk of ${Math.round(result.pending.maxRisk * 100)}%` : ''}.`);
   }
   const flagged = new Map(result.recentEdits.map((e) => [e.revid, e]));
   const highlights = () => hlEdits.map((r) => {
